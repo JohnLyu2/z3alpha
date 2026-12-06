@@ -20,6 +20,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 from xgboost import XGBClassifier
 
+from z3alpha.utils import penalized_time
 from z3alpha.smt_select.infer import (
     FEATURE_NAMES,
     PairwiseSelector,
@@ -36,10 +37,6 @@ __all__ = [
     "bench_feature_vector",
     "train_pwc_selector",
 ]
-
-
-def _par_n(solved: bool, time_s: float, timeout: float, n: float) -> float:
-    return time_s if solved else n * timeout
 
 
 def train_pwc_selector(
@@ -115,7 +112,7 @@ def train_pwc_selector(
         results = bench_results[strat]
         for row, bi in enumerate(valid_indices):
             solved, time_s, _ = results[bi]
-            par2[row, si] = _par_n(solved, time_s, timeout, 2)
+            par2[row, si] = penalized_time(solved, time_s, timeout, 2)
 
     fallback_idx = int(np.argmin(par2.mean(axis=0)))
     log.info(f"SBS fallback: strategy {fallback_idx} ({strategies[fallback_idx][:60]}...)")
@@ -127,7 +124,7 @@ def train_pwc_selector(
             results = bench_results[strat]
             for row, bi in enumerate(valid_indices):
                 solved, time_s, _ = results[bi]
-                w_matrix[row, si] = _par_n(solved, time_s, timeout, w_n)
+                w_matrix[row, si] = penalized_time(solved, time_s, timeout, w_n)
     else:
         w_matrix = par2
 

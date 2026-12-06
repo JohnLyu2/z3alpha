@@ -1,148 +1,118 @@
+"""Evaluate one or more named solver configurations on the same benchmark set."""
+
 import argparse
 import csv
 import json
 import logging
-import os
-import pathlib
-import sys
-from datetime import datetime
+from dataclasses import asdict
+from datetime import datetime, timezone
+from pathlib import Path
+from tempfile import mkdtemp
 
-from z3alpha.evaluator import SolverEvaluator
 from z3alpha.config import setup_logging
-from z3alpha.utils import par_n, solved_num
-
-_REQUIRED_KEYS = ("solvers", "timeout", "batch_size", "res_dir")
+from z3alpha.config.env import check_z3_version, load_env_config
+from z3alpha.evaluator import SolverEvaluator
+from z3alpha.utils import create_benchmark_list, mean_par_n, solved_num
 
 log = logging.getLogger(__name__)
 
 
-def _evaluate_and_write(evaluator, strat_str, csv_path):
-    """Run ``evaluator.evaluate`` and dump per-instance results + PAR summary."""
-    results = evaluator.evaluate(strat_str)
-    with open(csv_path, "w") as f:
-        writer = csv.writer(f)
-        writer.writerow(["id", "path", "solved", "time", "result"])
-        for i, bench in enumerate(evaluator.benchmark_list):
-            solved, runtime, result_str = results[i]
-            writer.writerow([i, bench, solved, runtime, result_str])
-    return (
-        solved_num(results),
-        par_n(results, 2, evaluator.timeout),
-        par_n(results, 10, evaluator.timeout),
-    )
+def benchmark_paths(config):
+    directory = config.get("eval_dir")
+    listing = config.get("eval_list_file")
+    if (directory is None) == (listing is None):
+        raise ValueError("Specify exactly one of eval_dir or eval_list_file")
+    if listing is None:
+        root = Path(directory).resolve()
+        if not root.is_dir():
+            raise ValueError(f"Missing benchmark directory: {root}")
+        paths = create_benchmark_list([str(root)])
+    else:
+        root = Path(config.get("benchmark_root", "."))
+        paths = []
+        for line in Path(listing).read_text().splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                path = (root / line).resolve()
+                if not path.is_file():
+                    raise ValueError(f"Missing benchmark: {path}")
+                paths.append(str(path))
+        paths.sort()
+    if not paths:
+        raise ValueError("No benchmarks found")
+    return paths
+
+
+def evaluate(config, env):
+    paths = benchmark_paths(config)
+    timeout = config["timeout"]
+    if timeout <= 0 or env.workers <= 0:
+        raise ValueError("timeout and workers must be positive")
+    targets = config["solvers"]
+    if not targets:
+        raise ValueError("Specify at least one solver")
+    if any(target.get("solver", "z3") == "z3" for target in targets.values()):
+        check_z3_version(env)
+
+    resolved = {}
+    for name, target in targets.items():
+        if unknown := target.keys() - {"solver", "args", "strategy", "strategy_file"}:
+            raise ValueError(f"Unknown options for {name}: {sorted(unknown)}")
+        solver = target.get("solver", "z3")
+        strategy = target.get("strategy")
+        if "strategy_file" in target:
+            if strategy is not None:
+                raise ValueError(f"{name}: choose strategy or strategy_file")
+            strategy = Path(target["strategy_file"]).read_text()
+        args = target.get("args", [])
+        if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+            raise ValueError(f"{name}: args must be a list of strings")
+        resolved[name] = {
+            "executable": (env.z3_path or "z3") if solver == "z3" else solver,
+            "args": args,
+            "strategy": strategy,
+        }
+
+    parent = Path(config["res_dir"])
+    parent.mkdir(parents=True, exist_ok=True)
+    prefix = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ-")
+    run = Path(mkdtemp(dir=parent, prefix=prefix))
+    (run / "run.json").write_text(json.dumps({
+        "config": config, "environment": asdict(env), "solvers": resolved,
+        "instances_total": len(paths),
+    }, indent=2) + "\n")
+    log.info("Evaluation directory: %s", run)
+    with (run / "instances.csv").open("w", newline="") as detail, (
+        run / "summary.csv"
+    ).open("w", newline="") as summary:
+        instances = csv.writer(detail)
+        scores = csv.writer(summary)
+        instances.writerow(["solver", "path", "solved", "time_s", "status"])
+        scores.writerow(["solver", "solved", "instances_total", "par2_mean_s", "par10_mean_s"])
+        for name, target in resolved.items():
+            evaluator = SolverEvaluator(target["executable"], paths, timeout, env.workers,
+                                        z3_extra_params=target["args"])
+            def progress(completed, total, solved):
+                if completed % max(1, min(50, total // 20)) == 0 or completed == total:
+                    log.info("%s: %d/%d evaluated, %d solved", name, completed, total, solved)
+            results = evaluator.evaluate(target["strategy"], progress_callback=progress)
+            instances.writerows((name, path, *row) for path, row in zip(paths, results, strict=True))
+            scores.writerow([name, solved_num(results), len(paths),
+                             mean_par_n(results, 2, timeout),
+                             mean_par_n(results, 10, timeout)])
+    return run
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Evaluate solvers and Z3 strategies on a benchmark set.",
-    )
-    parser.add_argument(
-        "json_config",
-        type=str,
-        help="Path to the experiment configuration JSON file",
-    )
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("config", type=Path)
+    parser.add_argument("--env-config", type=Path, help="Machine configuration (default: env_config.json)")
     args = parser.parse_args()
     setup_logging()
-
-    with open(args.json_config) as f:
-        config = json.load(f)
-
-    missing = [k for k in _REQUIRED_KEYS if k not in config]
-    if missing:
-        sys.exit(f"Config missing required keys: {missing}")
-
-    solvers = config["solvers"]
-    z3strats = config.get("strat_files")
-    z3_extra_params = config.get("z3_extra_params") or []
-    if not isinstance(z3_extra_params, list):
-        sys.exit("Config key 'z3_extra_params' must be a list of strings")
-    z3_extra_params = [str(p) for p in z3_extra_params]
-    timeout = config["timeout"]
-    batch_size = config["batch_size"]
-    res_dir = config["res_dir"]
-
-    eval_list_file = config.get("eval_list_file")
-    eval_dir = config.get("eval_dir")
-
-    if (eval_list_file is not None) and (eval_dir is not None):
-        sys.exit("Config must specify exactly one of: 'eval_list_file' or 'eval_dir'.")
-
-    if eval_list_file is not None:
-        # Read paths from file: one path per line (relative to CWD), blank lines ignored
-        list_path = pathlib.Path(eval_list_file)
-        if not list_path.is_file():
-            sys.exit(
-                f"eval_list_file does not exist or is not a file: {eval_list_file}"
-            )
-        lines = list_path.read_text().splitlines()
-        eval_lst = []
-        for line in lines:
-            p = line.strip()
-            if not p or p.startswith("#"):
-                continue
-            path = pathlib.Path(p).resolve()
-            if path.is_file():
-                eval_lst.append(str(path))
-            else:
-                sys.exit(f"Path in eval_list_file does not exist or is not a file: {p}")
-        eval_lst = sorted(eval_lst)
-        if not eval_lst:
-            sys.exit(f"No valid paths in eval_list_file: {eval_list_file}")
-    elif eval_dir is not None:
-        eval_dir_path = pathlib.Path(eval_dir)
-        if not eval_dir_path.is_dir():
-            sys.exit(f"eval_dir does not exist or is not a directory: {eval_dir}")
-        eval_lst = sorted(str(p.resolve()) for p in eval_dir_path.rglob("*.smt2"))
-        if not eval_lst:
-            sys.exit(f"No .smt2 files found under eval_dir: {eval_dir}")
-    else:
-        sys.exit("Config must specify one of: 'eval_list_file' or 'eval_dir'.")
-
-    os.makedirs(res_dir, exist_ok=True)
-    z3_bin = solvers.get("z3")
-
-    test_solvers = {}
-    for solver in solvers:
-        solver_path = solvers[solver]
-        if solver == "z3":
-            if z3strats:
-                for z3strat in z3strats:
-                    test_solvers[z3strat] = (solver_path, z3strats[z3strat])
-            else:
-                test_solvers["z3"] = (solver_path, None)
-        else:
-            test_solvers[solver] = (solver_path, None)
-
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    res_csv = os.path.join(res_dir, f"res_{timestamp}.csv")
-    with open(res_csv, "w") as f:
-        csvwriter = csv.writer(f)
-        csvwriter.writerow(["solver", "solved", "par2", "par10"])  # write header
-        for solver in test_solvers.keys():
-            solver_path, strat_path = test_solvers[solver]
-            strat = pathlib.Path(strat_path).read_text() if strat_path else None
-            csv_path = os.path.join(res_dir, f"{solver}.csv")
-            extra = (
-                z3_extra_params
-                if z3_bin is not None and solver_path == z3_bin
-                else None
-            )
-            evaluator = SolverEvaluator(
-                solver_path,
-                eval_lst,
-                timeout,
-                batch_size,
-                z3_extra_params=extra,
-            )
-            solved, par2, par10 = _evaluate_and_write(evaluator, strat, csv_path)
-            csvwriter.writerow([solver, solved, par2, par10])
-            log.info(
-                "%s test results: solved %s instances with par2 %.2f and par10 %.2f",
-                solver,
-                solved,
-                par2,
-                par10,
-            )
+    try:
+        evaluate(json.loads(args.config.read_text()), load_env_config(args.env_config))
+    except (KeyError, ValueError, OSError, RuntimeError) as exc:
+        parser.exit(1, f"Evaluation failed: {exc}\n")
 
 
 if __name__ == "__main__":

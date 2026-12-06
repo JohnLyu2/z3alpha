@@ -1,4 +1,4 @@
-from z3alpha.utils import par_n_reward, par_n, solved_num
+from z3alpha.utils import mean_par_n, solved_num
 
 
 # no incentive for early termination if not solved for now
@@ -50,7 +50,7 @@ def create_greedy_linear_strategy_portfolio(max_ln_strategies, result_database, 
             break
         selected_strat.append(best_strat)
         best_res, _ = virtual_add_strategy(best_res, result_database[best_strat])
-        par2 = par_n(best_res, 2, timeout) / len(best_res)
+        par2 = mean_par_n(best_res, 2, timeout)
         log_str += f"Select {i}'th strategy: {best_strat}\nsolved: {solved_num(best_res)},  par2: {par2:.1f}s\n"
         i += 1
     return selected_strat, log_str

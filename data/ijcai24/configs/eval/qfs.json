@@ -1,12 +1,18 @@
 {
   "solvers": {
-    "z3": "z3",
-    "z3str4": "z3 smt.string_solver=z3str3 smt.str.tactic=3probe",
-    "cvc5": "cvc5"
-  },
-  "strat_files": {
-    "z3alpha": "data/ijcai24/results/QF_S/sample_strategies/strategy_z3alpha.txt",
-    "z3": null
+    "z3alpha": {
+      "strategy_file": "data/ijcai24/results/QF_S/sample_strategies/strategy_z3alpha.txt"
+    },
+    "z3": {},
+    "z3str4": {
+      "args": [
+        "smt.string_solver=z3str3",
+        "smt.str.tactic=3probe"
+      ]
+    },
+    "cvc5": {
+      "solver": "cvc5"
+    }
   },
   "timeout": 10,
   "res_dir": "experiments/evaluation/qfs",

@@ -93,7 +93,7 @@ We provide the script `scripts/eval_solvers.py` for evaluating solvers and strat
 python scripts/eval_solvers.py data/ijcai24/configs/eval/leipzig.json
 ```
 
-The evaluation outcomes are saved in the directory specified by the `res_dir` entry in the configuration JSON file.
+Each evaluation creates a fresh run directory under `res_dir` with resolved settings, per-instance results, and mean PAR scores. See the [evaluation recipe format](data/ijcai24/configs/eval/README.md).
 
 
 

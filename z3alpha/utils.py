@@ -19,14 +19,16 @@ def solved_num_reward(res_list):
     return solved_num(res_list) / len(res_list)
 
 
+def penalized_time(solved, time_s, timeout, n):
+    return time_s if solved else n * timeout
+
+
 def par_n(res_list, n, timeout):
-    par_n_value = 0
-    for i in range(len(res_list)):
-        if not res_list[i][0]:
-            par_n_value += n * timeout
-        else:
-            par_n_value += res_list[i][1]
-    return par_n_value
+    return sum(penalized_time(row[0], row[1], timeout, n) for row in res_list)
+
+
+def mean_par_n(res_list, n, timeout):
+    return par_n(res_list, n, timeout) / len(res_list)
 
 
 def par_n_reward(res_list, n, timeout):

@@ -1,16 +1,22 @@
-# Evaluation Configuration Help
-  
-**"solvers"**: list all competing solvers with their invocation command
+# Evaluation recipes
 
-**"strat_files"**: list Z3 strategy file path to be tested (there must be a "Z3" entry in "solvers"); put *null* for the default Z3 solver
+Run from the repository root with the package installed.
 
-**"timeout"**: wallclock timeout for a solver-instance pair
+```sh
+python scripts/eval_solvers.py data/ijcai24/configs/eval/leipzig.json
+```
 
-**"batch_size"**: number of instances to be evaluated in a batch
+Each key in `solvers` names a result row. An empty object runs the Z3 binary
+from `env_config.json`. Set `strategy_file` or inline `strategy` for a Z3
+tactic, `solver` for another executable, and `args` for additional argv tokens.
+A single entry runs one solver. The machine config supplies the worker count
+and expected Z3 version. Override its location with `--env-config`.
 
-**"res_dir"**: the directory where the results are saved
+Set `timeout` in seconds, `res_dir`, and either `eval_dir` (recursive SMT2
+discovery) or `eval_list_file` (one benchmark per line). Relative list entries
+use `benchmark_root` or the working directory. For SMT-COMP lists, set
+`benchmark_root` to the dataset's `non-incremental` directory.
 
-**"eval_dir"**: directory to search for `*.smt2` (exactly one of eval_dir or eval_list_file)
-
-**"eval_list_file"**: path to a text file listing instance paths, one per line (blank lines and lines starting with `#` are ignored). Use this for large instance sets.
-
+Each execution creates a fresh directory with `run.json` (resolved settings),
+`instances.csv` (one row per solver and benchmark), and `summary.csv`
+(solved count and mean PAR-2 and PAR-10 in seconds per instance).

@@ -12,7 +12,7 @@ from z3alpha.mcts.llm_prior import LLMPriorScorer
 from z3alpha.mcts.param_selection import MabParamSelector, ParamSelector
 from z3alpha.mcts.run import BaseMCTSRun, MctsConfig
 from z3alpha.tactics.catalog import tactic_name_for_action
-from z3alpha.utils import par_n, solved_num
+from z3alpha.utils import mean_par_n, solved_num
 
 logger = logging.getLogger(__name__)
 
@@ -122,10 +122,9 @@ class LinearStrategySearchRun(BaseMCTSRun):
             )
             for strat in sorted(self.res_database.keys(), key=lambda s: (self._strat_first_sim[s], s)):
                 res = self.res_database[strat]
-                nb = len(res)
                 ns = solved_num(res)
-                par2_avg = par_n(res, 2, self.timeout) / nb
-                par10_avg = par_n(res, 10, self.timeout) / nb
+                par2_avg = mean_par_n(res, 2, self.timeout)
+                par10_avg = mean_par_n(res, 10, self.timeout)
                 writer.writerow(
                     [self._strat_first_sim[strat], strat, ns, par2_avg, par10_avg]
                 )

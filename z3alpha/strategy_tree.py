@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from z3alpha.ast_nodes import ASTNode, Root, TacticNode
+from z3alpha.ast_nodes import ASTNode, StrategyTree, TacticNode
 from z3alpha.tactics.catalog import PREPROCESS_CATALOG, SOLVER_CATALOG
 
 
@@ -36,41 +36,8 @@ class LinearStrategy(ASTNode):
         raise Exception("unexpected action")
 
 
-class LinearStrategyTree:
+class LinearStrategyTree(StrategyTree):
     """MCTS search tree for linear (non-conditional) strategies only."""
 
     def __init__(self, logic, timeout, *, logic_config=None):
-        self.logic = logic
-        self.timeout = timeout
-        self.root = Root()
-        self.root.add_children([LinearStrategy(logic, logic_config)])
-
-    def __str__(self):
-        return str(self.root)
-
-    def find_first_nonterminal(self):
-        nonterm_stack = [self.root]
-        while nonterm_stack:
-            node_to_search = nonterm_stack.pop()
-            if not node_to_search.is_terminal():
-                return node_to_search
-            for child_node in reversed(node_to_search.children):
-                nonterm_stack.append(child_node)
-        return None
-
-    def current_decision_node(self):
-        return self.find_first_nonterminal()
-
-    def is_terminal(self):
-        return not bool(self.current_decision_node())
-
-    def legal_actions(self, rollout: bool = False) -> list:
-        node = self.current_decision_node()
-        if node is None:
-            return []
-        return node.legal_actions(rollout)
-
-    def apply_rule(self, action, params: dict | None) -> None:
-        node = self.current_decision_node()
-        assert node is not None
-        node.apply_rule(action, params)
+        super().__init__(logic, timeout, LinearStrategy(logic, logic_config))
