@@ -51,7 +51,7 @@ def synthesize_linear_strategies(run: SynthesisRun, log_folder: Path, env=None):
     random.seed(run.mcts.random_seed)
 
     config_dir = experiment.logic_config_dir
-    logic_config = load_logic_config(logic, config_dir)
+    logic_config = load_logic_config(logic, config_dir, snapshot_dir=Path(log_folder))
 
     s1_bench_lst = create_benchmark_list([_train_dir(experiment)])
     log.info("Linear strategy search starts")

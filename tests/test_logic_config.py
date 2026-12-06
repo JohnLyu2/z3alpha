@@ -149,3 +149,12 @@ class TestLogicConfigStrategyTreeEndToEnd:
         assert run_id == 0
         assert path == bench_path
         assert res == "unsat"
+
+
+def test_snapshot_matches_selected_config(tmp_path):
+    source = tmp_path / "QF_NIA.json"
+    source.write_bytes(b'{ "smt": {"solver": true} }\n')
+    output = tmp_path / "run"
+    output.mkdir()
+    load_logic_config("QF_NIA", str(tmp_path), snapshot_dir=output)
+    assert (output / source.name).read_bytes() == source.read_bytes()

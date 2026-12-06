@@ -11,14 +11,12 @@ from z3alpha.tactics.catalog import NAME_TO_ID
 _LOGIC_CONFIGS_DIR = Path(__file__).resolve().parent / "logic_configs"
 
 
-def _parse(path: Path) -> dict[str, Any]:
+def _parse(raw: dict) -> dict[str, Any]:
     """Parse a logic config JSON: ``{tactic_name: {"solver": bool, "params": {...}}}``,
     where each param entry is ``{"default": ..., "values": [...]}``.
 
     Both ``solver`` (default ``False``) and ``params`` (default ``{}``) are optional.
     """
-    with open(path, encoding="utf-8") as f:
-        raw = json.load(f)
     solver_tactics: list[int] = []
     preprocess_tactics: list[int] = []
     params: dict[int, dict[str, dict[str, Any]]] = {}
@@ -37,12 +35,16 @@ def _parse(path: Path) -> dict[str, Any]:
     }
 
 
-def load_logic_config(logic: str, config_dir: str | None = None) -> dict[str, Any]:
-    if config_dir and (override := Path(config_dir) / f"{logic}.json").exists():
-        return _parse(override)
-    builtin = _LOGIC_CONFIGS_DIR / f"{logic}.json"
-    if not builtin.exists():
-        raise FileNotFoundError(
-            f"No logic config for {logic!r} (tried {builtin})"
-        )
-    return _parse(builtin)
+def load_logic_config(
+    logic: str, config_dir: str | None = None, *, snapshot_dir: Path | None = None
+) -> dict[str, Any]:
+    path = _LOGIC_CONFIGS_DIR / f"{logic}.json"
+    if config_dir and (override := Path(config_dir) / path.name).exists():
+        path = override
+    if not path.exists():
+        raise FileNotFoundError(f"No logic config for {logic!r} (tried {path})")
+    source = path.read_bytes()
+    config = _parse(json.loads(source))
+    if snapshot_dir is not None:
+        (snapshot_dir / path.name).write_bytes(source)
+    return config
