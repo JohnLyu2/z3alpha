@@ -2,6 +2,9 @@ import subprocess
 import time
 import logging
 import concurrent.futures
+from contextlib import closing, nullcontext
+
+from z3alpha.measurement_cache import benchmark_key, measurement_key_prefix, open_measurement_cache
 
 logger = logging.getLogger(__name__)
 
@@ -139,24 +142,43 @@ class SolverEvaluator:
         """
         size = self.get_benchmark_size()
         results = [None] * size
-        solved_count = 0
+        completed = solved_count = 0
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=self.batch_size) as executor:
-            futures = {
-                executor.submit(self._run_single, i, strat_str): i
-                for i in range(size)
-            }
-            for completed, future in enumerate(
-                concurrent.futures.as_completed(futures), start=1
-            ):
-                run_id, resTask, timeTask, pathTask = future.result()
-                solved = resTask == "sat" or resTask == "unsat"
-                results[run_id] = (solved, timeTask, resTask)
-                if solved:
-                    solved_count += 1
+        def deliver(indices, status, runtime):
+            nonlocal completed, solved_count
+            solved = status in {"sat", "unsat"}
+            for index in indices:
+                results[index] = (solved, runtime, status)
+                completed += 1
+                solved_count += solved
                 if progress_callback is not None:
                     progress_callback(completed, size, solved_count)
 
-        for i in range(size):
-            assert results[i] is not None
+        cache = open_measurement_cache()
+        with closing(cache) if cache is not None else nullcontext():
+            groups = {}
+            if cache is not None:
+                settings = measurement_key_prefix(
+                    self.solver_path, self.z3_extra_params, self.timeout, self.batch_size, strat_str,
+                )
+                for index, path in enumerate(self.benchmark_list):
+                    groups.setdefault(benchmark_key(path), []).append(index)
+            else:
+                groups = {index: [index] for index in range(size)}
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=self.batch_size) as executor:
+                pending = {}
+                for key, indices in groups.items():
+                    saved = cache.get(settings, key) if cache is not None else None
+                    if saved is not None:
+                        deliver(indices, *saved)
+                    else:
+                        future = executor.submit(self._run_single, indices[0], strat_str)
+                        pending[future] = key
+                for future in concurrent.futures.as_completed(pending):
+                    key = pending[future]
+                    _, status, runtime, _ = future.result()
+                    if cache is not None:
+                        status, runtime = cache.record(settings, key, status, runtime)
+                    deliver(groups[key], status, runtime)
         return results

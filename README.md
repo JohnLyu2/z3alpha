@@ -95,6 +95,15 @@ python scripts/eval_solvers.py data/ijcai24/configs/eval/leipzig.json
 
 Each evaluation creates a fresh run directory under `res_dir` with resolved settings, per-instance results, and mean PAR scores. See the [evaluation recipe format](data/ijcai24/configs/eval/README.md).
 
+Search and evaluation share per-instance solver measurements in
+`$XDG_CACHE_HOME/z3alpha/measurements.sqlite3` (by default under `~/.cache`).
+Matching rows reuse the original status and wall time. The key includes the host,
+solver path and executable digest, arguments, timeout, worker count, strategy
+text, and benchmark path and content digest. Each search still counts every
+distinct strategy it discovers. Set `Z3ALPHA_RESULT_CACHE` to a database path
+to isolate a comparison, or to `off` to collect fresh timings. Use a separate
+database if external solver dependencies or machine conditions change.
+
 
 
 
