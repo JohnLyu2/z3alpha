@@ -1,4 +1,5 @@
 {
+  "logic_config_dir": "data/ijcai24/configs/z3str4",
   "logic": "QF_S",
   "train_dir": "data/ijcai24/benchmarks/QF_S",
   "timeout": 10,

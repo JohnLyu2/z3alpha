@@ -25,10 +25,6 @@
         "default": "false",
         "values": ["true", "false"]
       },
-      "pull_cheap_ite": {
-        "default": "false",
-        "values": ["true", "false"]
-      },
       "som": {
         "default": "false",
         "values": ["true", "false"]

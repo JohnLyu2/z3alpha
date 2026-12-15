@@ -1,0 +1,41 @@
+{
+  "smt": {
+    "solver": true,
+    "params": {
+      "random_seed": {
+        "default": 0,
+        "values": [0, 100, 200, 300, 400, 500]
+      }
+    }
+  },
+  "arr": {
+    "solver": true
+  },
+  "las": {
+    "solver": true
+  },
+  "simplify": {
+    "params": {
+      "elim_and": {
+        "default": "false",
+        "values": ["true", "false"]
+      },
+      "blast_distinct": {
+        "default": "false",
+        "values": ["true", "false"]
+      },
+      "local_ctx": {
+        "default": "false",
+        "values": ["true", "false"]
+      }
+    }
+  },
+  "propagate-values": {},
+  "ctx-simplify": {},
+  "elim-uncnstr": {},
+  "solve-eqs": {},
+  "ext_str": {},
+  "ext_strSimplify": {},
+  "ext_strToRegex": {},
+  "ext_strToWE": {}
+}

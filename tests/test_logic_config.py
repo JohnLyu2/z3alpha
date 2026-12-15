@@ -42,6 +42,8 @@ class TestLoadLogicConfig:
             "smt",
             "qfnra-nlsat",
             "qfnia",
+            "qfbv",
+            "sat",
         ]
         assert "simplify" in cfg["preprocess_tactics"]
         assert "nla2bv" in cfg["preprocess_tactics"]

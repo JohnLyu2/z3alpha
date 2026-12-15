@@ -11,7 +11,6 @@
   "qflia": {
     "solver": true
   },
-  "pb2bv": {},
   "simplify": {
     "params": {
       "elim_and": {

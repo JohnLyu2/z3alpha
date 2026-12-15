@@ -63,5 +63,8 @@
   "max-bv-sharing": {},
   "aig": {},
   "reduce-bv-size": {},
-  "ackermannize_bv": {}
+  "ackermannize_bv": {},
+  "sat": {
+    "solver": true
+  }
 }
