@@ -15,9 +15,7 @@ versions.
 
 ## Format
 
-Top-level keys are z3 tactic names (must resolve via
-[`z3alpha.tactics.catalog.NAME_TO_ID`](../catalog.py), and must be real z3
-tactics). Each entry is:
+Top-level keys are Z3 tactic names. Linear search uses these names directly as actions. Each entry is:
 
 ```json
 "simplify": {
@@ -52,6 +50,7 @@ z3 binary itself:
 
 ```sh
 python scripts/validate_logic_configs.py            # check
+python scripts/validate_logic_configs.py --config-dir path/to/logic-configs
 python scripts/validate_logic_configs.py --fix       # auto-correct defaults
 ```
 

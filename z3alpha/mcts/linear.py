@@ -11,7 +11,6 @@ from z3alpha.environment import LinearStrategyGame
 from z3alpha.mcts.llm_prior import LLMPriorScorer
 from z3alpha.mcts.param_selection import MabParamSelector, ParamSelector
 from z3alpha.mcts.run import BaseMCTSRun, MctsConfig
-from z3alpha.tactics.catalog import tactic_name_for_action
 from z3alpha.utils import mean_par_n, solved_num
 
 logger = logging.getLogger(__name__)
@@ -74,7 +73,7 @@ class LinearStrategySearchRun(BaseMCTSRun):
         selected = self._param_selector.select(
             self.logic,
             str(self.env),
-            tactic_name_for_action(action),
+            action,
             grid,
             sim_id=self.num_sim,
         )
@@ -88,11 +87,17 @@ class LinearStrategySearchRun(BaseMCTSRun):
     def _priors_for(self, actions: list) -> dict[Any, float] | None:
         if self._scorer is None:
             return None
-        names = [tactic_name_for_action(int(a)) for a in actions]
         by_name = self._scorer.score(
-            self.logic, str(self.env), names, sim_id=self.num_sim
+            self.logic, str(self.env), actions, sim_id=self.num_sim
         )
-        return {a: float(by_name[names[i]]) for i, a in enumerate(actions)}
+        return {a: float(by_name[a]) for a in actions}
+
+    def _candidate_row_bucket(self, action):
+        if action in self.logic_config["solver_tactics"]:
+            return 0
+        if action in self.logic_config["preprocess_tactics"]:
+            return 1
+        return 2
 
     def _create_env(self):
         return LinearStrategyGame(

@@ -13,11 +13,6 @@ from z3alpha.config.logging import attach_file_logger
 from z3alpha.mcts.llm_prior import LLMPriorConfig
 from z3alpha.mcts.node import MCTSNode
 from z3alpha.mcts.param_selection import ParamSelectionConfig
-from z3alpha.tactics.catalog import (
-    PREPROCESS_CATALOG,
-    SOLVER_CATALOG,
-    tactic_name_for_action,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -130,9 +125,7 @@ class BaseMCTSRun:
                 child.value_est = float(value)
 
     def _trace_format_action(self, action: Any) -> str:
-        """Pretty-print ``action`` for MCTS trace logs (linear SMT tactic ids vs stage-2 values)."""
-        if isinstance(action, int):
-            return f"{tactic_name_for_action(action)} ({action})"
+        """Pretty-print ``action`` for MCTS trace logs (linear tactic names or stage-2 actions)."""
         return str(action)
 
     def _trace_format_node(self, node: MCTSNode) -> str:
@@ -141,11 +134,6 @@ class BaseMCTSRun:
 
     def _candidate_row_bucket(self, action: Any) -> int:
         """Order key for grouping: 0 solver, 1 preprocessing, 2 other."""
-        if isinstance(action, int):
-            if action in SOLVER_CATALOG:
-                return 0
-            if action in PREPROCESS_CATALOG:
-                return 1
         return 2
 
     def _trace_group_candidate_rows(

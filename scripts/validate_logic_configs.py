@@ -1,8 +1,6 @@
-"""Validate z3alpha/tactics/logic_configs/*.json against z3 and the tactic catalog.
+"""Validate z3alpha/tactics/logic_configs/*.json against z3.
 
 For every tactic name and param declared in the logic config JSONs, checks:
-  - the tactic name is registered in z3alpha.tactics.catalog.NAME_TO_ID (else
-    z3alpha.tactics.logic_config.load_logic_config would raise KeyError)
   - the tactic name is a real z3 tactic (z3.tactics())
   - every declared param name is accepted by that z3 tactic
     (z3.Tactic(name).param_descrs())
@@ -28,7 +26,6 @@ from pathlib import Path
 
 import z3
 
-from z3alpha.tactics.catalog import NAME_TO_ID
 
 _CONFIG_DIR = Path(__file__).resolve().parent.parent / "z3alpha" / "tactics" / "logic_configs"
 _DEFAULT_RE = re.compile(r"\(default:\s*([^)]+)\)")
@@ -87,20 +84,22 @@ def _compact_dump(obj) -> str:
         s = new_s
 
 
-def validate(z3_path: str, fix: bool) -> int:
+def validate(z3_path: str, fix: bool, config_dir: Path = _CONFIG_DIR) -> int:
     valid_tactics = set(z3.tactics())
     param_name_cache: dict[str, set[str]] = {}
     default_cache: dict[str, dict[str, str]] = {}
     errors: list[str] = []
 
-    for path in sorted(_CONFIG_DIR.glob("*.json")):
+    paths = sorted(config_dir.glob("*.json"))
+    if not paths:
+        print(f"No logic configs found in {config_dir}", file=sys.stderr)
+        return 1
+    for path in paths:
         raw = json.loads(path.read_text())
         changed = False
 
         for tactic_name, entry in raw.items():
             loc = f"{path.name}:{tactic_name}"
-            if tactic_name not in NAME_TO_ID:
-                errors.append(f"{loc}: not registered in z3alpha.tactics.catalog.NAME_TO_ID")
             if tactic_name not in valid_tactics:
                 errors.append(f"{loc}: not a real z3 tactic (see z3.tactics())")
                 continue  # can't check params/defaults for a tactic z3 doesn't know
@@ -164,10 +163,11 @@ def main() -> None:
         action="store_true",
         help="Rewrite mismatched/missing default values in place to match z3",
     )
+    parser.add_argument("--config-dir", type=Path, default=_CONFIG_DIR, help="Directory of logic JSON files")
     args = parser.parse_args()
     if not args.z3_path:
         parser.error("z3 binary not found on PATH; pass --z3-path")
-    sys.exit(validate(args.z3_path, args.fix))
+    sys.exit(validate(args.z3_path, args.fix, args.config_dir))
 
 
 if __name__ == "__main__":

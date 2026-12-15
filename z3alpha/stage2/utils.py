@@ -1,7 +1,7 @@
 """Branched MCTS helpers: shortlist path encoding and prefix queries.
 
 **Path ids:** bases ``1000`` / ``2000`` and :class:`BranchedPathSegment` (typing-only) must stay disjoint
-from linear :mod:`z3alpha.tactics.catalog` and from :class:`~z3alpha.stage2.strategy_tree.ProbeAction` (50–52).
+from :class:`~z3alpha.stage2.strategy_tree.ProbeAction` (50–52).
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Per–SMT-logic tactic lists under ``tactics/logic_configs/``; names map via :mod:`z3alpha.tactics.catalog`."""
+"""Load the configured linear tactic names, roles and parameter grids."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-from z3alpha.tactics.catalog import NAME_TO_ID
 
 _LOGIC_CONFIGS_DIR = Path(__file__).resolve().parent / "logic_configs"
 
@@ -17,17 +16,16 @@ def _parse(raw: dict) -> dict[str, Any]:
 
     Both ``solver`` (default ``False``) and ``params`` (default ``{}``) are optional.
     """
-    solver_tactics: list[int] = []
-    preprocess_tactics: list[int] = []
-    params: dict[int, dict[str, dict[str, Any]]] = {}
+    solver_tactics: list[str] = []
+    preprocess_tactics: list[str] = []
+    params: dict[str, dict[str, dict[str, Any]]] = {}
     for name, entry in raw.items():
-        tactic_id = NAME_TO_ID[name]
         if entry.get("solver", False):
-            solver_tactics.append(tactic_id)
+            solver_tactics.append(name)
         else:
-            preprocess_tactics.append(tactic_id)
+            preprocess_tactics.append(name)
         if entry.get("params"):
-            params[tactic_id] = entry["params"]
+            params[name] = entry["params"]
     return {
         "solver_tactics": solver_tactics,
         "preprocess_tactics": preprocess_tactics,

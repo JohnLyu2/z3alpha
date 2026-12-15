@@ -167,15 +167,15 @@ def _make_linear_run(tmp_path, logic_config, mcts=None):
 
 
 _SINGLE_PARAM_CONFIG = {
-    "solver_tactics": [10],
+    "solver_tactics": ["smt"],
     "preprocess_tactics": [],
-    "params": {10: {"random_seed": {"default": 0, "values": [0, 100]}}},
+    "params": {"smt": {"random_seed": {"default": 0, "values": [0, 100]}}},
 }
 
 _TWO_PARAM_CONFIG = {
-    "solver_tactics": [10],
+    "solver_tactics": ["smt"],
     "preprocess_tactics": [],
-    "params": {10: {
+    "params": {"smt": {
         "random_seed": {"default": 0, "values": [0, 100]},
         "factor": {"default": "true", "values": ["true", "false"]},
     }},
@@ -185,7 +185,7 @@ _TWO_PARAM_CONFIG = {
 def test_params_for_returns_none_when_selector_disabled(tmp_path):
     mcts = MctsConfig(sim_num=1, timeout=1, c_uct=0.5, random_seed=0)
     run = _make_linear_run(tmp_path, _SINGLE_PARAM_CONFIG, mcts=mcts)
-    assert run.params_for(10) is None
+    assert run.params_for("smt") is None
     assert run.params_for(99) is None
 
 
@@ -198,28 +198,28 @@ def test_params_for_omits_default_value(tmp_path):
     """When the MAB selects the default value, that param is absent from the result."""
     run = _make_linear_run(tmp_path, _SINGLE_PARAM_CONFIG)
     with patch.object(run._param_selector, "select", return_value={"random_seed": 0}):
-        assert run.params_for(10) is None
+        assert run.params_for("smt") is None
 
 
 def test_params_for_returns_none_when_all_selected_are_defaults(tmp_path):
     """When every selected param matches its default, params_for returns None (no using-params)."""
     run = _make_linear_run(tmp_path, _TWO_PARAM_CONFIG)
     with patch.object(run._param_selector, "select", return_value={"random_seed": 0, "factor": "true"}):
-        assert run.params_for(10) is None
+        assert run.params_for("smt") is None
 
 
 def test_params_for_keeps_non_default_value(tmp_path):
     """A param value that differs from its default is included in the result."""
     run = _make_linear_run(tmp_path, _SINGLE_PARAM_CONFIG)
     with patch.object(run._param_selector, "select", return_value={"random_seed": 100}):
-        assert run.params_for(10) == {"random_seed": 100}
+        assert run.params_for("smt") == {"random_seed": 100}
 
 
 def test_params_for_partial_default_omission(tmp_path):
     """Only non-default params survive; default ones are stripped."""
     run = _make_linear_run(tmp_path, _TWO_PARAM_CONFIG)
     with patch.object(run._param_selector, "select", return_value={"random_seed": 100, "factor": "true"}):
-        assert run.params_for(10) == {"random_seed": 100}
+        assert run.params_for("smt") == {"random_seed": 100}
 
 
 # ---------------------------------------------------------------------------
@@ -227,10 +227,10 @@ def test_params_for_partial_default_omission(tmp_path):
 # ---------------------------------------------------------------------------
 
 class FixedParamLinearRun(LinearStrategySearchRun):
-    """Always steers PUCT toward tactic id 10 (the only solver tactic)."""
+    """Always steers PUCT toward smt (the only solver tactic)."""
 
     def _priors_for(self, actions):
-        return {a: (1.0 if a == 10 else 0.0) for a in actions}
+        return {a: (1.0 if a == "smt" else 0.0) for a in actions}
 
 
 def test_param_selector_produces_using_params_in_strategy(tmp_path):
@@ -239,9 +239,9 @@ def test_param_selector_produces_using_params_in_strategy(tmp_path):
     assert benches, "smoke benchmarks missing"
 
     logic_config = {
-        "solver_tactics": [10],
+        "solver_tactics": ["smt"],
         "preprocess_tactics": [],
-        "params": {10: {"random_seed": {"default": 0, "values": [0, 100, 200]}}},
+        "params": {"smt": {"random_seed": {"default": 0, "values": [0, 100, 200]}}},
     }
     mcts = MctsConfig(
         sim_num=5, timeout=1, c_uct=0.5, random_seed=0,

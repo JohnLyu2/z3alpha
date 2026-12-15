@@ -10,7 +10,6 @@ import pytest
 
 from z3alpha.evaluator import SolverRunner
 from z3alpha.strategy_tree import LinearStrategyTree
-from z3alpha.tactics.catalog import NAME_TO_ID
 from z3alpha.tactics.logic_config import load_logic_config
 
 _Z3_PATH = shutil.which("z3")
@@ -37,24 +36,23 @@ def _write_config(tmp_dir: str, name: str, body: dict) -> None:
 
 
 class TestLoadLogicConfig:
-    def test_qf_nia_solver_and_preprocess_ids(self) -> None:
+    def test_qf_nia_solver_and_preprocess_names(self) -> None:
         cfg = load_logic_config("QF_NIA")
         assert cfg["solver_tactics"] == [
-            NAME_TO_ID["smt"],
-            NAME_TO_ID["qfnra-nlsat"],
-            NAME_TO_ID["qfnia"],
+            "smt",
+            "qfnra-nlsat",
+            "qfnia",
         ]
-        assert NAME_TO_ID["simplify"] in cfg["preprocess_tactics"]
-        assert NAME_TO_ID["nla2bv"] in cfg["preprocess_tactics"]
+        assert "simplify" in cfg["preprocess_tactics"]
+        assert "nla2bv" in cfg["preprocess_tactics"]
 
-    def test_qf_nia_params_keyed_by_id(self) -> None:
+    def test_qf_nia_params_keyed_by_name(self) -> None:
         cfg = load_logic_config("QF_NIA")
-        smt_id = NAME_TO_ID["smt"]
-        assert cfg["params"][smt_id] == {
+        assert cfg["params"]["smt"] == {
             "random_seed": {"default": 0, "values": [0, 100, 200, 300, 400, 500]}
         }
         # tactics with no params entry (e.g. "qfnia") are absent from the dict
-        assert NAME_TO_ID["qfnia"] not in cfg["params"]
+        assert "qfnia" not in cfg["params"]
 
     def test_unknown_logic_raises(self) -> None:
         with pytest.raises(FileNotFoundError):
@@ -65,14 +63,14 @@ class TestLoadLogicConfig:
             _write_config(tmp, "FOO", {"simplify": {}})
             cfg = load_logic_config("FOO", config_dir=tmp)
         assert cfg["solver_tactics"] == []
-        assert cfg["preprocess_tactics"] == [NAME_TO_ID["simplify"]]
+        assert cfg["preprocess_tactics"] == ["simplify"]
         assert cfg["params"] == {}
 
     def test_missing_params_field_omitted_from_params_dict(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             _write_config(tmp, "FOO", {"smt": {"solver": True}})
             cfg = load_logic_config("FOO", config_dir=tmp)
-        assert cfg["solver_tactics"] == [NAME_TO_ID["smt"]]
+        assert cfg["solver_tactics"] == ["smt"]
         assert cfg["params"] == {}
 
     def test_explicit_solver_and_params(self) -> None:
@@ -88,15 +86,14 @@ class TestLoadLogicConfig:
                 },
             )
             cfg = load_logic_config("FOO", config_dir=tmp)
-        smt_id = NAME_TO_ID["smt"]
-        assert cfg["solver_tactics"] == [smt_id]
-        assert cfg["params"][smt_id] == {"random_seed": {"default": 0, "values": [1, 2]}}
+        assert cfg["solver_tactics"] == ["smt"]
+        assert cfg["params"]["smt"] == {"random_seed": {"default": 0, "values": [1, 2]}}
 
     def test_override_dir_takes_precedence_over_builtin(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             _write_config(tmp, "QF_NIA", {"smt": {"solver": True}})
             cfg = load_logic_config("QF_NIA", config_dir=tmp)
-        assert cfg["solver_tactics"] == [NAME_TO_ID["smt"]]
+        assert cfg["solver_tactics"] == ["smt"]
         assert cfg["preprocess_tactics"] == []
 
     def test_falls_back_to_builtin_when_override_file_absent(self) -> None:
@@ -118,10 +115,8 @@ class TestLogicConfigStrategyTreeEndToEnd:
         cfg = load_logic_config("QF_NIA")
         tree = LinearStrategyTree("QF_NIA", timeout=10, logic_config=cfg)
 
-        simplify_id = NAME_TO_ID["simplify"]
-        smt_id = NAME_TO_ID["smt"]
-        tree.apply_rule(simplify_id, self._params_for(cfg, simplify_id))
-        tree.apply_rule(smt_id, self._params_for(cfg, smt_id))
+        tree.apply_rule("simplify", self._params_for(cfg, "simplify"))
+        tree.apply_rule("smt", self._params_for(cfg, "smt"))
 
         assert tree.is_terminal()
         strat_str = str(tree)
@@ -134,10 +129,8 @@ class TestLogicConfigStrategyTreeEndToEnd:
         cfg = load_logic_config("QF_NIA")
         tree = LinearStrategyTree("QF_NIA", timeout=10, logic_config=cfg)
 
-        simplify_id = NAME_TO_ID["simplify"]
-        qfnia_id = NAME_TO_ID["qfnia"]
-        tree.apply_rule(simplify_id, self._params_for(cfg, simplify_id))
-        tree.apply_rule(qfnia_id, self._params_for(cfg, qfnia_id))
+        tree.apply_rule("simplify", self._params_for(cfg, "simplify"))
+        tree.apply_rule("qfnia", self._params_for(cfg, "qfnia"))
         assert tree.is_terminal()
 
         strat_str = str(tree)
@@ -158,3 +151,30 @@ def test_snapshot_matches_selected_config(tmp_path):
     output.mkdir()
     load_logic_config("QF_NIA", str(tmp_path), snapshot_dir=output)
     assert (output / source.name).read_bytes() == source.read_bytes()
+
+
+def test_json_roles_override_catalog_roles(tmp_path):
+    _write_config(str(tmp_path), "CUSTOM", {"smt": {}, "simplify": {"solver": True}})
+    config = load_logic_config("CUSTOM", str(tmp_path))
+    tree = LinearStrategyTree("CUSTOM", timeout=1, logic_config=config)
+    tree.apply_rule("smt", None)
+    assert not tree.is_terminal()
+    tree.apply_rule("simplify", None)
+    assert tree.is_terminal()
+    assert str(tree) == "(then smt simplify)"
+
+@pytest.mark.skipif(_Z3_PATH is None, reason="z3 binary not found on PATH")
+def test_search_runs_z3_tactic_added_only_in_json(tmp_path):
+    from z3alpha.mcts.linear import LinearStrategySearchRun
+    from z3alpha.mcts.run import MctsConfig
+
+    _write_config(str(tmp_path), "QF_BV", {"qffd": {"solver": True}})
+    bench = tmp_path / "example.smt2"
+    bench.write_text("(set-logic QF_BV) (declare-const x (_ BitVec 8)) (assert (= x #x08)) (check-sat)")
+    run = LinearStrategySearchRun(
+        MctsConfig(1, 2, 0.5, 0), [str(bench)], "QF_BV", _Z3_PATH, "par10", tmp_path,
+        logic_config=load_logic_config("QF_BV", str(tmp_path)),
+    )
+    run.start()
+    assert list(run.root.children) == ["qffd"]
+    assert run.res_database["qffd"][0][2] == "sat"
