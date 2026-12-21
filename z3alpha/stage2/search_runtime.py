@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import random
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -177,13 +176,6 @@ class Stage2StrategyGame:
 
     def step(self, action):
         self.strat_ast.apply_rule(action, self._params_for(action))
-
-    def rollout(self):
-        assert not self.is_terminal()
-        while not self.is_terminal():
-            actions = self.legal_actions(rollout=True)
-            action = random.choice(actions)
-            self.step(action)
 
     def _get_linear_strategies(self, bench_id):
         probe_record = self.probe_records[bench_id]

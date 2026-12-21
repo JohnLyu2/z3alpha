@@ -62,7 +62,7 @@ class LinearStrategySearchRun(BaseMCTSRun):
         self._param_selector: ParamSelector | None = None
         ps = self.config.param_selector
         if ps is not None and ps.enabled:
-            self._param_selector = MabParamSelector(c_ucb=ps.c_ucb, is_mean=self.is_mean)
+            self._param_selector = MabParamSelector(c_ucb=ps.c_ucb, is_mean=self.is_mean, rng=self.rng)
 
     def params_for(self, action):
         if self._param_selector is None:

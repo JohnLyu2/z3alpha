@@ -1,4 +1,3 @@
-import random
 from typing import Any, Callable
 from z3alpha.strategy_tree import LinearStrategyTree
 from z3alpha.evaluator import SolverEvaluator
@@ -46,13 +45,6 @@ class LinearStrategyGame:
 
     def step(self, action):
         self.strat_ast.apply_rule(action, self._params_for(action))
-
-    def rollout(self):
-        assert not self.is_terminal()
-        while not self.is_terminal():
-            actions = self.legal_actions(rollout=True)
-            action = random.choice(actions)
-            self.step(action)
 
     # every entry in the resLst is (solved, time, res)
     def get_s1_res_list(self, database):

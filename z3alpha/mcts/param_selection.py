@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from random import Random
 from typing import Any, Protocol, runtime_checkable
+
+from z3alpha.mcts.sampling import random_argmax
 
 DEFAULT_PARAM_C_UCB = 0.2
 
@@ -54,7 +57,8 @@ class MabParamSelector:
     simulation before a single ``backup_episode`` call clears it.
     """
 
-    def __init__(self, c_ucb: float, is_mean: bool) -> None:
+    def __init__(self, c_ucb: float, is_mean: bool, *, rng: Random | None = None) -> None:
+        self.rng = rng if rng is not None else Random(0)
         self.c_ucb = c_ucb
         self.is_mean = is_mean
         # key -> total selections (used as N in UCB1 ln(N)/n)
@@ -75,21 +79,17 @@ class MabParamSelector:
         key: tuple[str, str] = (partial_strategy, tactic_name)
         mabs = self._mabs.setdefault(key, {})
         chosen: dict[str, Any] = {}
-        for pname, spec in param_grid.items():
+        for pname, spec in sorted(param_grid.items()):
             arms = mabs.setdefault(pname, {v: [0, 0.0] for v in spec["values"]})
             # UCB1: N = total arm pulls for this param's bandit (standard convention).
             # Unvisited arms (n=0) get +inf so all arms are tried before exploitation
             # begins -- this is the standard UCB1 guarantee.
             total_n = sum(n for n, _ in arms.values())
-            best_val, best_score = None, float("-inf")
-            for val, (n, q) in arms.items():
-                if n == 0:
-                    score = float("inf")
-                else:
-                    score = q + self.c_ucb * math.sqrt(math.log(total_n) / n)
-                if score > best_score:
-                    best_score, best_val = score, val
-            chosen[pname] = best_val
+            scores = (
+                (val, float("inf") if n == 0 else q + self.c_ucb * math.sqrt(math.log(total_n) / n))
+                for val, (n, q) in arms.items()
+            )
+            chosen[pname] = random_argmax(scores, self.rng)
         self._pending.append((key, chosen))
         return chosen
 

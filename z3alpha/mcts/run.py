@@ -7,11 +7,13 @@ import logging
 import math
 from dataclasses import dataclass
 from pathlib import Path
+from random import Random
 from typing import Any, ClassVar
 
 from z3alpha.config.logging import attach_file_logger
 from z3alpha.mcts.llm_prior import LLMPriorConfig
 from z3alpha.mcts.node import MCTSNode
+from z3alpha.mcts.sampling import random_argmax
 from z3alpha.mcts.param_selection import ParamSelectionConfig
 
 logger = logging.getLogger(__name__)
@@ -68,6 +70,7 @@ class BaseMCTSRun:
     ) -> None:
         self.z3path = z3path
         self.config = config
+        self.rng = Random(config.random_seed)
         self.num_simulations = config.sim_num
         self.is_mean = config.is_mean
         self.c_uct = config.c_uct
@@ -212,21 +215,10 @@ class BaseMCTSRun:
                     (action, child_node, puct, value_score, explore_score, parent_n, p, n_ch)
                 )
 
-            selected = None
-            best_puct = float("-inf")
-            next_node: MCTSNode | None = None
-            for action, child_node, puct, *_rest in rows:
-                if puct > best_puct:
-                    selected = action
-                    best_puct = puct
-                    next_node = child_node
-            assert selected is not None
-            assert next_node is not None
-            assert best_puct > float("-inf")
-
+            selected = random_argmax(((row[0], row[2]) for row in rows), self.rng)
             self._trace_log_selection_candidates(node, rows)
 
-            node = next_node
+            node = node.children[selected]
             self.trace_log.debug(f"  Selected action {self._trace_format_action(selected)}")
             search_path.append(node)
             self.env.step(selected)
@@ -244,7 +236,9 @@ class BaseMCTSRun:
             node.children[action] = child
 
     def _rollout(self) -> None:
-        self.env.rollout()
+        while not self.env.is_terminal():
+            actions = sorted(self.env.legal_actions(rollout=True), key=str)
+            self.env.step(self.rng.choice(actions))
 
     def _backup(self, search_path, sim_value: float) -> None:
         value = sim_value
@@ -270,7 +264,7 @@ class BaseMCTSRun:
             self.trace_log.info("Terminal Strategy: no rollout")
             value = self.env.get_value(self.res_database, self.value_type)
         else:
-            actions = self.env.legal_actions()
+            actions = sorted(self.env.legal_actions(), key=str)
             priors = self._priors_for(actions)
             self._expand_node(selected_node, actions, priors)
             self._rollout()

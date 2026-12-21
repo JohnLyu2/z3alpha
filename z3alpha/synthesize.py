@@ -1,5 +1,4 @@
 import time
-import random
 import csv
 from pathlib import Path
 import argparse
@@ -48,7 +47,6 @@ def synthesize_linear_strategies(run: SynthesisRun, log_folder: Path, env=None):
     batch_size = env.workers
     num_ln_strat = experiment.max_ln_strategies
     value_type = experiment.value_type
-    random.seed(run.mcts.random_seed)
 
     config_dir = experiment.logic_config_dir
     logic_config = load_logic_config(logic, config_dir, snapshot_dir=Path(log_folder))
