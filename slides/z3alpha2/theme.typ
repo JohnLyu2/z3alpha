@@ -1,23 +1,23 @@
 // Minimal research-talk theme: open headings, quiet footer, teal accents.
-#let slide-fonts = "Arial"
 #let ink = rgb("#202A32")
 #let blue = rgb("#176E75")
 #let orange = rgb("#B67D42")
 #let green = rgb("#176E75")
 #let muted = rgb("#65727C")
 #let paper = rgb("#FCFCFA")
+#let text-fonts = ("Helvetica Neue", "Arial", "Liberation Sans")
 
 #let theme(body) = {
   set document(title: "Z3-alpha2: LLM-Guided Monte Carlo Tree Search for SMT Strategy Synthesis", author: "John Lu")
   set page(width: 960pt, height: 540pt, fill: paper,
     margin: (x: 52pt, top: 108pt, bottom: 44pt),
     footer: context {
-      set text(font: slide-fonts, size: 11pt, fill: muted)
+      set text(font: text-fonts, size: 11pt, fill: muted)
       line(length: 100%, stroke: 0.5pt + rgb("#DCE2E2"))
       v(7pt)
       align(right)[#counter(page).display("01")]
     })
-  set text(font: slide-fonts, size: 24pt, fill: ink)
+  set text(font: text-fonts, size: 24pt, fill: ink)
   set par(leading: 0.4em)
   set list(spacing: 18pt, indent: 16pt, body-indent: 12pt,
     marker: text(fill: blue, size: 17pt)[•])

@@ -1,5 +1,5 @@
 // Extracted from slides/comp-exam/main.tex, frames 14–18 and 21–29.
-// Revised to follow the November 25, 2026 Desktop PDF.
+// The wording, sequence, figures' content, and numerical results follow that source.
 #import "theme.typ": *
 #show: theme
 
@@ -15,7 +15,7 @@
 
 #include "mcts.typ"
 
-// Wording and takeaway from slide 9 of the Desktop PDF.
+// Source: exam frame 22.
 #slide[Limitations of Z3-alpha][
   - #text(fill: blue)[*The search starts from scratch.*] MCTS learns all of its search knowledge from expensive solver evaluations, missing opportunities to leverage known domain knowledge.
 
@@ -25,8 +25,8 @@
 
     #small[#text(fill: muted)[For example, the same `bit-blast` before `simplify` lesson, learned in one subtree, does not automatically transfer to the same pair elsewhere in the tree, and the lesson has to be learnt again.]]
 
-  #v(15pt)
-  #box[#small[As the tactic and parameter space grows, starting from scratch and relearning across branches become more costly under a fixed solver-evaluation budget.]]
+  #v(12pt)
+  #box(color: blue)[#small[As the tactic and parameter space grows, starting from scratch and relearning across branches become more costly under a fixed solver-evaluation budget.]]
 ]
 
 // Source: exam frame 23; Silver et al., Nature 2016; Silver et al., Science 2018.
@@ -101,33 +101,104 @@
   ]]
 ]
 
-// Search-space comparison from slide 14 of the Desktop PDF.
-#slide[Evaluating Larger QF_NIA Search Spaces][
-  #set text(size: 22pt)
-  #set par(spacing: 17.6pt)
+#slide[Expanding the Tactic & Parameter Space][
+  #set text(size: 21pt)
+  With a fixed evaluation budget, larger search spaces challenge Z3-alpha because
+  it relies solely on solver evaluations and learns only within each branch.
 
-  As the tactic and parameter space grows, Z3-alpha’s sole reliance on solver evaluations and branch-local feedback makes it harder to find good strategies under a fixed evaluation budget.
-
-  Earlier Z3-alpha and FastSMT experiments restricted the tactics and parameter settings they explored. Choosing those subsets requires human curation and may leave effective strategies outside the search space.
-
-  #v(31pt)
-  #table(
-    columns: (1.95fr, 0.9fr, 1.35fr),
-    align: (left, right, right),
-    inset: (x: 14pt, y: 12pt),
-    stroke: none,
+  Earlier Z3-alpha and FastSMT experiments used hand-picked subsets of tactics
+  and parameters, which can leave effective strategies out of reach.
+  #v(12pt)
+  #set text(size: 20pt)
+  #table(columns: (1fr, 1fr, 1fr, 1.2fr, 1.2fr),
+    align: (left, center, center, center, center), stroke: none,
+    inset: (x: 10pt, y: 7pt),
     table.hline(stroke: 0.8pt + blue),
-    [*Scope*], [*Tactics*], [*Tactic–parameter pairs*],
+    table.cell(rowspan: 2, align: left + horizon)[*Logic*],
+    table.cell(colspan: 2)[*Tactics*],
+    table.cell(colspan: 2)[*Tactic–parameter pairs*],
+    table.hline(start: 1, stroke: 0.5pt + rgb("#DCE2E2")),
+    [Original], [#text(fill: blue)[*Expanded*]],
+    [Original], [#text(fill: blue)[*Expanded*]],
     table.hline(stroke: 0.5pt + rgb("#DCE2E2")),
-    [Current QF_NIA configuration], [12], [15],
-    [Relevant QF_NIA candidates], [26], [36],
-    [Full Z3 4.16.0 inventory], [116], [8,374],
+    [QF_BV],  [14], [*22*], [10], [*275*],
+    [QF_NIA], [20], [*40*], [15], [*631*],
+    [QF_NRA], [17], [*39*], [15], [*588*],
+    [QF_LIA], [11], [*38*], [13], [*608*],
+    [QF_LRA], [7],  [*38*], [6],  [*590*],
     table.hline(stroke: 0.8pt + blue),
   )
 ]
 
-// Slide 15 body intentionally empty.
-#slide[QF_NIA Comparison][]
+#slide[Experimental Setup][
+  #set text(size: 21pt)
+  #small[#text(weight: "bold", fill: blue)[Benchmark selection.] For each logic, we select the family with the lowest baseline Z3 solve rate in the SMT-COMP 2026 24-second ranking among families with at least 100 competition instances.]
+  #v(6pt)
+  #table(columns: (1fr, 1.8fr, 0.85fr, 0.85fr),
+    align: (left, left, right, right), stroke: none,
+    inset: (x: 14pt, y: 6pt),
+    table.hline(stroke: 0.8pt + blue),
+    [*Logic*], [*Benchmark family*], [*Training*], [*Testing*],
+    table.hline(stroke: 0.5pt + rgb("#DCE2E2")),
+    [QF_BV], [Sage2], [256], [606],
+    [QF_NIA], [MathProblems], [256], [844],
+    [QF_NRA], [LassoRanker], [256], [565],
+    [QF_LIA], [nec-smt], [256], [133],
+    [QF_LRA], [LassoRanker], [256], [163],
+    table.hline(stroke: 0.8pt + blue),
+  )
+  #v(12pt)
+  #text(weight: "bold", fill: blue)[Search settings]
+  #set list(spacing: 7pt)
+  - Solver: Z3 4.16.0.
+  - Timeout: 10 seconds per benchmark instance.
+  - Search budget: 96 distinct strategies.
+]
+
+// Expanded exclusion menus, 96 distinct strategies. Z3-alpha and Z3-alpha2
+// scores include selector overhead. QF_BV uses diversity-96, others exclusion-200.
+#slide[Experimental Results][
+  #set text(size: 22pt)
+  #text(weight: "bold", fill: blue)[Test instances solved (%)]
+  #v(10pt)
+  #table(columns: (1fr, 1fr, 1fr, 1fr),
+    align: (left, center, center, center), stroke: none,
+    inset: (x: 14pt, y: 10pt),
+    table.hline(stroke: 0.8pt + blue),
+    [*Logic*], [*Z3 (default)*], [*Z3-alpha*], [*Z3-alpha2*],
+    table.hline(stroke: 0.5pt + rgb("#DCE2E2")),
+    [QF_BV], [32.8], [56.4], [*59.7*],
+    [QF_NIA], [10.5], [17.9], [*40.6*],
+    [QF_NRA], [25.7], [65.5], [—],
+    [QF_LIA], [52.6], [53.4], [*54.9*],
+    [QF_LRA], [12.9], [—], [17.2],
+    table.hline(stroke: 0.8pt + blue),
+  )
+  #v(14pt)
+  #small[*Z3-alpha2* uses GPT-6.1 Terra.]
+]
+
+#slide[Strategy Discovery During Search][
+  #image("figures/training-coverage.svg", width: 100%)
+  #v(16pt)
+  #align(center)[#small[Each curve shows the cumulative percentage of training instances solved across all strategies discovered during search.]]
+]
+
+#slide[Planned Experiments][
+  #set text(size: 22pt)
+  #set list(spacing: 15pt)
+  #text(size: 24pt, weight: "bold", fill: blue)[Baseline comparisons]
+  #v(8pt)
+  - LLM-based evolutionary search (e.g., ShinkaEvolve, Eureka).
+  - Learning-based strategy synthesis (FastSMT).
+  - Other SMT solvers (e.g., cvc5).
+
+  #v(28pt)
+  #text(size: 24pt, weight: "bold", fill: blue)[Ablation and robustness studies]
+  #v(8pt)
+  - Assess the contributions of individual LLM-guided components.
+  - Evaluate robustness across different LLMs and random seeds.
+]
 
 // Discussion points following the architecture presentation.
 #slide[Suggestions & Extensions][
@@ -158,7 +229,7 @@
   ]
 ]
 
-// Divider after the 16 main-talk pages.
+// Backup slide divider.
 #pagebreak()
 #align(left + horizon)[
   #text(size: 54pt, weight: "bold")[Backup Slides]
