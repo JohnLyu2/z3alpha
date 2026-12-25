@@ -1,0 +1,133 @@
+import json
+from pathlib import Path
+import shutil
+from unittest.mock import patch
+
+import pytest
+
+from z3alpha.config import PortfolioConfig, parse_experiment_config
+from z3alpha.strategy_library import StrategyLibrary
+from z3alpha.strategy_portfolio import select_portfolio
+from z3alpha.synthesize import main
+
+SOLVED = (True, 4., "sat")
+FAST = (True, .1, "sat")
+MISS = (False, 5., "timeout")
+
+
+def test_objective_threshold_and_deterministic_ties():
+    lib = StrategyLibrary("QF_NIA", 5, ["a", "b", "c"], {
+        "z": [SOLVED, SOLVED, MISS],
+        "a": [FAST, MISS, FAST],
+        "b": [MISS, FAST, MISS],
+    }, {})
+    selection = select_portfolio(lib, PortfolioConfig(min_improvement=1))
+    assert selection.strategies == ["z", "a"]
+    assert selection.gains == [2, 1]
+    assert select_portfolio(lib, PortfolioConfig(min_improvement=2)).strategies == ["z"]
+    assert select_portfolio(lib, PortfolioConfig(max_size=1)).strategies == ["z"]
+    by_time = select_portfolio(lib, PortfolioConfig(objective="par10"))
+    assert by_time.strategies == ["a", "b"]
+    assert by_time.gains == pytest.approx([99.8 / 3, 49.9 / 3])
+
+
+def test_par10_rewards_speedups_with_no_extra_solves():
+    lib = StrategyLibrary("QF_NIA", 5, ["a", "b"], {
+        "first": [FAST, SOLVED], "second": [SOLVED, FAST],
+    }, {})
+    assert select_portfolio(lib, PortfolioConfig()).strategies == ["first"]
+    result = select_portfolio(lib, PortfolioConfig(objective="par10"))
+    assert result.gains == pytest.approx([47.95, 1.95])
+    assert len(select_portfolio(lib, PortfolioConfig(objective="par10", min_improvement=2)).strategies) == 1
+
+
+def test_portable_library_validates_order_contents_and_shape(tmp_path):
+    folder = tmp_path / "train"
+    folder.mkdir()
+    bench = folder / "file.smt2"
+    bench.write_text("(check-sat)")
+    lib = StrategyLibrary("QF_BV", 5, [str(bench)], {"z": [MISS], "a": [SOLVED]}, {})
+    path = tmp_path / "library.jsonl"
+    lib.save(path, str(folder))
+    dest = tmp_path / "copy"
+    shutil.copytree(folder, dest)
+    def load(timeout=5):
+        return StrategyLibrary.load(path, logic="QF_BV", timeout=timeout, train_dir=str(dest))
+    assert list(load().results.items()) == list(lib.results.items())
+    with pytest.raises(ValueError, match="timeout"):
+        load(6)
+    (dest / bench.name).write_text("changed")
+    with pytest.raises(ValueError, match="contents"):
+        load()
+    shutil.copyfile(bench, dest / bench.name)
+    path.write_text(path.read_text().splitlines()[0] + "\n")
+    with pytest.raises(ValueError, match="Incomplete"):
+        load()
+    with pytest.raises(ValueError, match="matrix"):
+        StrategyLibrary("QF_BV", 5, ["a"], {"smt": []}, {})
+    with pytest.raises(ValueError, match="measurement"):
+        StrategyLibrary("QF_BV", 5, ["a"], {"smt": [(True, 1., "timeout")]}, {})
+
+
+def test_invalid_sections():
+    raw = dict(logic="QF_BV", train_dir="train", timeout=5, stage1={"simulations": 2},
+               stage2={"algorithm": "single"})
+    assert parse_experiment_config(raw).stage2.algorithm == "single"
+    for override in (dict(mcts_sims=2), dict(stage2={"algorithm": "bad"}),
+                     dict(portfolio={"objective": "bad"}), dict(portfolio={"max_size": 0}),
+                     dict(portfolio={"min_improvement": -1}), dict(stage1={"simulations": -1})):
+        with pytest.raises(ValueError):
+            parse_experiment_config(raw | override)
+
+
+@pytest.mark.skipif(not shutil.which("z3"), reason="requires a Z3 binary for discovery")
+def test_cli_replay_all_modes_without_discovery_or_solver(tmp_path, monkeypatch):
+    from z3alpha.config.env import EnvConfig
+    from z3alpha.stage2.search_runtime import Stage2MCTSRun
+
+    source = Path(__file__).resolve().parents[1] / "data/smoke/benchmarks/QF_NIA"
+    raw = dict(logic="QF_NIA", train_dir=str(source), timeout=2,
+               stage1=dict(simulations=3, random_seed=3, c_uct=.7),
+               portfolio=dict(max_size=2, objective="solved"),
+               stage2=dict(simulations=4, random_seed=42, c_uct=.2))
+    config = tmp_path / "config.json"
+    def invoke(name, *args):
+        parent = tmp_path / name
+        config.write_text(json.dumps(raw | dict(parent_log_dir=str(parent))))
+        monkeypatch.setattr("sys.argv", ["synthesize", str(config), *args])
+        main()
+        folder, = parent.iterdir()
+        return folder
+
+    with patch("z3alpha.synthesize.load_env_config", return_value=EnvConfig(workers=2)):
+        original = invoke("discover", "--stop-after", "discovery")
+    library = original / "strategy_library.jsonl"
+    meta = json.loads(library.read_text().splitlines()[0])["provenance"]
+    assert meta["solver_version"] and meta["search"]["random_seed"] == 3
+    assert not (original / "portfolio.json").exists()
+    raw["train_dir"] = str(shutil.copytree(source, tmp_path / "relocated"))
+    raw["z3path"] = "/missing/z3"
+    replay = ("--from-library", str(library))
+    with patch("z3alpha.synthesize.discover", side_effect=AssertionError), \
+            patch("z3alpha.evaluator.SolverEvaluator.evaluate", side_effect=AssertionError):
+        selected = invoke("portfolio", *replay, "--stop-after", "portfolio")
+        assert not (selected / "stage2.json").exists()
+        single = invoke("single", *replay, "--stage2", "single")
+        ml = invoke("ml", *replay, "--ml-selector")
+        seen = []
+        start = Stage2MCTSRun.start
+        def capture(run):
+            seen.append(run.config)
+            return start(run)
+        with patch.object(Stage2MCTSRun, "start", capture):
+            branch = invoke("branch", *replay)
+    assert (ml / "selector.pkl").is_file()
+    assert (branch / "synthesized_strategy.txt").read_text()
+    assert (single / "synthesized_strategy.txt").read_text() == json.loads(
+        (selected / "portfolio.json").read_text())["strategies"][0]
+    for folder in (single, ml, branch):
+        assert (folder / "portfolio.json").read_bytes() == (selected / "portfolio.json").read_bytes()
+        assert not (folder / "linear_strategy_mcts.log").exists()
+    stage2, = seen
+    assert (stage2.random_seed, stage2.c_uct, stage2.sim_num) == (42, .2, 4)
+    assert stage2.llm_prior is stage2.param_selector is None

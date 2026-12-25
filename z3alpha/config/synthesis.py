@@ -2,33 +2,80 @@
 
 from __future__ import annotations
 
-from dataclasses import MISSING, dataclass, fields
+from dataclasses import dataclass, fields
+import math
 from typing import Any, Protocol, runtime_checkable
 
 from z3alpha.mcts.llm_prior import LLMPriorConfig
 from z3alpha.mcts.param_selection import DEFAULT_PARAM_C_UCB, ParamSelectionConfig
 from z3alpha.mcts.run import DEFAULT_IS_MEAN, MctsConfig
 
-# CLI / code defaults (experiment JSON does not set these; use --c-uct, --random-seed)
 DEFAULT_C_UCT = 0.5
 DEFAULT_RANDOM_SEED = 0
 
 
 @dataclass(frozen=True)
-class ExperimentConfig:
-    """One experiment file; see :func:`parse_experiment_config` for the JSON schema."""
+class Stage1Config:
+    simulations: int
+    algorithm: str = "layered-uct"
+    c_uct: float = DEFAULT_C_UCT
+    random_seed: int = DEFAULT_RANDOM_SEED
 
+
+@dataclass(frozen=True)
+class PortfolioConfig:
+    max_size: int | None = None
+    objective: str = "solved"
+    min_improvement: float = 0
+
+    def __post_init__(self):
+        if self.max_size is not None and (type(self.max_size) is not int or self.max_size < 1):
+            raise ValueError("portfolio.max_size must be a positive integer or null")
+        if self.objective not in ("solved", "par10"):
+            raise ValueError("portfolio.objective must be solved or par10")
+        if not math.isfinite(self.min_improvement) or self.min_improvement < 0:
+            raise ValueError("portfolio.min_improvement must be finite and nonnegative")
+
+
+@dataclass(frozen=True)
+class Stage2Config:
+    simulations: int | None = None
+    algorithm: str = "branched-mcts"
+    c_uct: float = DEFAULT_C_UCT
+    random_seed: int = DEFAULT_RANDOM_SEED
+
+    def __post_init__(self):
+        if self.algorithm not in ("branched-mcts", "ml-selector", "single"):
+            raise ValueError("Unknown stage2.algorithm")
+        if self.algorithm == "branched-mcts" and self.simulations is None:
+            raise ValueError("Branched MCTS requires stage2.simulations")
+
+
+@dataclass(frozen=True)
+class ExperimentConfig:
     logic: str
     train_dir: str
     timeout: int
-    mcts_sims: int
-    branched_sims: int
-    max_ln_strategies: int | None = None
+    stage1: Stage1Config
+    stage2: Stage2Config
+    portfolio: PortfolioConfig = PortfolioConfig()
     value_type: str = "par10"
     z3path: str | None = None
     parent_log_dir: str | None = None
     log_level: str | None = None
     logic_config_dir: str | None = None
+
+    @property
+    def mcts_sims(self):
+        return self.stage1.simulations
+
+    @property
+    def branched_sims(self):
+        return self.stage2.simulations
+
+    @property
+    def max_ln_strategies(self):
+        return self.portfolio.max_size
 
 
 @dataclass(frozen=True)
@@ -37,39 +84,35 @@ class SynthesisRun:
     mcts: MctsConfig
 
 
-def _allowed_keys() -> frozenset[str]:
-    return frozenset(f.name for f in fields(ExperimentConfig))
-
-
-def _required_keys() -> frozenset[str]:
-    return frozenset(f.name for f in fields(ExperimentConfig) if f.default is MISSING)
-
-
 def parse_experiment_config(raw: dict[str, Any]) -> ExperimentConfig:
-    """Reject unknown keys; require every field with no default."""
-    allowed = _allowed_keys()
-    if extra := (set(raw) - allowed):
-        raise ValueError(
-            f"Unknown key(s) in experiment JSON: {sorted(extra)}. Allowed: {sorted(allowed)}"
-        )
-    if missing := (_required_keys() - set(raw)):
-        raise ValueError(
-            f"Missing required key(s) in experiment JSON: {sorted(missing)}"
-        )
-
-    return ExperimentConfig(
-        logic=raw["logic"],
-        train_dir=raw["train_dir"],
-        timeout=raw["timeout"],
-        mcts_sims=raw["mcts_sims"],
-        branched_sims=raw["branched_sims"],
-        max_ln_strategies=raw.get("max_ln_strategies"),
-        value_type=raw.get("value_type", "par10"),
-        z3path=raw.get("z3path"),
-        parent_log_dir=raw.get("parent_log_dir"),
-        log_level=raw.get("log_level"),
-        logic_config_dir=raw.get("logic_config_dir"),
-    )
+    """Normalize the original flat schema once, at the JSON boundary."""
+    data = dict(raw)
+    for legacy, section, key in (("mcts_sims", "stage1", "simulations"),
+                                 ("branched_sims", "stage2", "simulations"),
+                                 ("max_ln_strategies", "portfolio", "max_size")):
+        if legacy in data:
+            if section in data:
+                raise ValueError(f"Specify either {legacy} or {section}")
+            data[section] = {key: data.pop(legacy)}
+    if extra := data.keys() - {f.name for f in fields(ExperimentConfig)}:
+        raise ValueError(f"Unknown key(s) in experiment JSON: {sorted(extra)}")
+    try:
+        data["stage1"] = Stage1Config(**data.get("stage1", {}))
+        data["stage2"] = Stage2Config(**data.get("stage2", {}))
+        data["portfolio"] = PortfolioConfig(**data.get("portfolio", {}))
+        config = ExperimentConfig(**data)
+    except TypeError as exc:
+        raise ValueError(f"Invalid experiment configuration: {exc}") from exc
+    if config.stage1.algorithm not in ("layered-uct", "layered-puct"):
+        raise ValueError("Unknown stage1.algorithm")
+    for stage in (config.stage1, config.stage2):
+        if stage.simulations is not None and (type(stage.simulations) is not int or stage.simulations < 1):
+            raise ValueError("simulations must be a positive integer")
+        if not math.isfinite(stage.c_uct) or stage.c_uct < 0 or type(stage.random_seed) is not int:
+            raise ValueError("Expected nonnegative finite c_uct and integer random_seed")
+    if config.stage1.simulations is None or type(config.timeout) is not int or config.timeout <= 0:
+        raise ValueError("Stage one requires simulations and a positive integer timeout")
+    return config
 
 
 @runtime_checkable
@@ -79,11 +122,7 @@ class MctsCliArgs(Protocol):
 
 
 def resolve_mcts_config(args: MctsCliArgs, experiment: ExperimentConfig) -> MctsConfig:
-    """Build the linear-stage :class:`MctsConfig` from CLI overrides + experiment.
-
-    Branched runs derive their own config by copying this one with a different
-    ``sim_num`` (see :func:`z3alpha.stage2.search_runtime.run_branched_synthesis`).
-    """
+    """Resolve stage-one options independently of stage two."""
     llm_prior: LLMPriorConfig | None = None
     if getattr(args, "llm_prior", False):
         llm_prior = LLMPriorConfig(
@@ -105,12 +144,12 @@ def resolve_mcts_config(args: MctsCliArgs, experiment: ExperimentConfig) -> Mcts
         )
     param_selector = ParamSelectionConfig()
     return MctsConfig(
-        sim_num=experiment.mcts_sims,
+        sim_num=experiment.stage1.simulations,
         timeout=experiment.timeout,
-        c_uct=DEFAULT_C_UCT if args.c_uct is None else args.c_uct,
-        random_seed=DEFAULT_RANDOM_SEED if args.random_seed is None else args.random_seed,
+        c_uct=experiment.stage1.c_uct if args.c_uct is None else args.c_uct,
+        random_seed=experiment.stage1.random_seed if args.random_seed is None else args.random_seed,
         is_mean=DEFAULT_IS_MEAN,
-        search_mode=getattr(args, "search_mode", None) or ("layered-puct" if llm_prior else "layered-uct"),
+        search_mode=getattr(args, "search_mode", None) or ("layered-puct" if llm_prior else experiment.stage1.algorithm),
         llm_prior=llm_prior,
         param_selector=param_selector,
     )

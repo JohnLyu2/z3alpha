@@ -2,7 +2,7 @@
   "logic": "QF_NIA",
   "train_dir": "data/smoke/benchmarks/QF_NIA",
   "timeout": 2,
-  "mcts_sims": 10,
-  "branched_sims": 50,
-  "max_ln_strategies": 3
+  "stage1": {"algorithm": "layered-uct", "simulations": 10, "random_seed": 0},
+  "portfolio": {"max_size": 3, "objective": "solved", "min_improvement": 0},
+  "stage2": {"algorithm": "branched-mcts", "simulations": 50, "random_seed": 0}
 }

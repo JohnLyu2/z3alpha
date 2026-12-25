@@ -1,4 +1,4 @@
-import time
+from dataclasses import asdict, replace
 import csv
 from pathlib import Path
 import argparse
@@ -7,115 +7,88 @@ import json
 import datetime
 
 from z3alpha.config import (
-    ExperimentConfig,
+    PortfolioConfig,
+    Stage2Config,
     SynthesisRun,
     parse_experiment_config,
     resolve_mcts_config,
     setup_logging,
 )
-from z3alpha.config.env import check_z3_version, load_env_config
-from z3alpha.mcts import LinearStrategySearchRun
+from z3alpha.config.env import load_env_config
+from z3alpha.measurement_cache import file_digest
+from z3alpha.stage1 import discover
 from z3alpha.smt_select import train_pwc_selector
 from z3alpha.stage2.search_runtime import run_branched_synthesis
-from z3alpha.strategy_portfolio import create_greedy_linear_strategy_portfolio
-from z3alpha.tactics.logic_config import load_logic_config
-from z3alpha.utils import create_benchmark_list
+from z3alpha.strategy_library import StrategyLibrary
+from z3alpha.strategy_portfolio import Portfolio, select_portfolio
 
 log = logging.getLogger(__name__)
 
 
-def _train_dir(experiment: ExperimentConfig) -> str:
-    raw = experiment.train_dir
-    if not isinstance(raw, str):
-        raise TypeError("train_dir must be a string (path to a directory)")
-    return raw
+def prepare_portfolio(library: StrategyLibrary, config: PortfolioConfig, folder: Path, source: Path) -> Portfolio:
+    portfolio = select_portfolio(library, config)
+    with (folder / "linear_selected_strategies.csv").open("w", newline="") as out:
+        writer = csv.writer(out)
+        writer.writerow(["strat"])
+        writer.writerows((s,) for s in portfolio.strategies)
+    summary = dict(library_sha256=file_digest(source), config=asdict(config),
+                   strategies=portfolio.strategies, gains=portfolio.gains)
+    (folder / "portfolio.json").write_text(json.dumps(summary, indent=2) + "\n")
+    return portfolio
 
 
-def _log_elapsed(start_time, label):
-    elapsed = time.time() - start_time
-    log.info(f"{label}: {elapsed:.0f}")
-    return elapsed
+def fit_strategy(portfolio: Portfolio, config: Stage2Config, folder: Path, *, value_type="par10"):
+    """Fit one of the three consumers of a frozen training portfolio."""
+    library = portfolio.library
+    (folder / "stage2.json").write_text(json.dumps(dict(
+        **asdict(config), value_type=value_type, logic=library.logic, timeout=library.timeout,
+    ), indent=2) + "\n")
+    if config.algorithm == "branched-mcts":
+        return run_branched_synthesis(portfolio, config, folder, value_type)
+    if config.algorithm == "ml-selector":
+        selector = train_pwc_selector(
+            shortlist=portfolio.shortlist, bench_paths=library.benchmarks,
+            timeout=library.timeout, random_seed=config.random_seed,
+        )
+        selector.save(folder / "selector.pkl")
+        return selector
+    strategy = portfolio.strategies[0]
+    (folder / "synthesized_strategy.txt").write_text(strategy)
+    return strategy
+
+
+def synthesize(run: SynthesisRun, folder: Path, env=None, *, from_library=None, stop_after=None):
+    exp = run.experiment
+    source = Path(from_library) if from_library is not None else folder / "strategy_library.jsonl"
+    if from_library is None:
+        library = discover(run, folder, env or load_env_config())
+    else:
+        library = StrategyLibrary.load(source, logic=exp.logic, timeout=exp.timeout,
+                                       train_dir=exp.train_dir)
+        log.info("Reusing %d strategies from %s", len(library.results), from_library)
+    if stop_after == "discovery":
+        return library
+    portfolio = prepare_portfolio(library, exp.portfolio, folder, source)
+    if stop_after == "portfolio":
+        return portfolio
+    return fit_strategy(portfolio, exp.stage2, folder, value_type=exp.value_type)
 
 
 def synthesize_linear_strategies(run: SynthesisRun, log_folder: Path, env=None):
-    if env is None:
-        env = load_env_config()
-    experiment = run.experiment
-    start_time = time.time()
-    logic = experiment.logic
-    z3path = experiment.z3path if experiment.z3path else (env.z3_path or "z3")
-    batch_size = env.workers
-    num_ln_strat = experiment.max_ln_strategies
-    value_type = experiment.value_type
-
-    config_dir = experiment.logic_config_dir
-    logic_config = load_logic_config(logic, config_dir, snapshot_dir=Path(log_folder))
-
-    s1_bench_lst = create_benchmark_list([_train_dir(experiment)])
-    log.info("Linear strategy search starts")
-    run1 = LinearStrategySearchRun(
-        run.mcts,
-        s1_bench_lst,
-        logic,
-        z3path,
-        value_type,
-        log_folder,
-        batch_size=batch_size,
-        logic_config=logic_config,
-    )
-    run1.start()
-    s1_res_dict = run1.get_res_dict()
-
-    selected_strat, ln_select_logs = create_greedy_linear_strategy_portfolio(
-        num_ln_strat, s1_res_dict, experiment.timeout
-    )
-    log.info(ln_select_logs)
-    ln_strat_candidates_path = Path(log_folder) / "linear_selected_strategies.csv"
-    with open(ln_strat_candidates_path, "w") as f:
-        cwriter = csv.writer(f)
-        cwriter.writerow(["strat"])
-        for strat in selected_strat:
-            cwriter.writerow([strat])
-    log.info(
-        f"Selected {len(selected_strat)} strategies: {selected_strat}, saved to {ln_strat_candidates_path}"
-    )
-
-    _log_elapsed(start_time, "Linear strategy search time")
-    shortlist = [(s, s1_res_dict[s]) for s in selected_strat]
-    return s1_bench_lst, shortlist
+    portfolio = synthesize(run, log_folder, env, stop_after="portfolio")
+    return portfolio.library.benchmarks, portfolio.shortlist
 
 
 def ml_synthesize(run: SynthesisRun, log_folder: Path, env=None):
-    if env is None:
-        env = load_env_config()
-    start_time = time.time()
-
-    bench_lst, shortlist = synthesize_linear_strategies(run, log_folder, env=env)
-
-    selector = train_pwc_selector(
-        shortlist=shortlist,
-        bench_paths=bench_lst,
-        timeout=run.experiment.timeout,
-        random_seed=run.mcts.random_seed,
-    )
-
-    selector_path = Path(log_folder) / "selector.pkl"
-    selector.save(selector_path)
-    log.info(f"PWC selector saved to {selector_path}")
-
-    _log_elapsed(start_time, "Total synthesis time")
+    exp = run.experiment
+    stage2 = replace(exp.stage2, algorithm="ml-selector")
+    return synthesize(replace(run, experiment=replace(exp, stage2=stage2)), log_folder, env)
 
 
 def branched_synthesize(run: SynthesisRun, log_folder: Path, env=None):
-    if env is None:
-        env = load_env_config()
-    start_time = time.time()
-
-    bench_lst, shortlist = synthesize_linear_strategies(run, log_folder, env=env)
-
-    run_branched_synthesis(run, shortlist, bench_lst, log_folder)
-
-    _log_elapsed(start_time, "Total synthesis time")
+    exp = run.experiment
+    stage2 = replace(exp.stage2, algorithm="branched-mcts")
+    return synthesize(replace(run, experiment=replace(exp, stage2=stage2)), log_folder, env)
 
 
 def main():
@@ -127,18 +100,21 @@ def main():
         "--c-uct",
         type=float,
         default=None,
-        help="Override MCTS PUCT c (tactic tree; default: z3alpha.config.synthesis.DEFAULT_C_UCT)",
+        help="Override stage-one exploration c (tactic tree; default: z3alpha.config.synthesis.DEFAULT_C_UCT)",
     )
     parser.add_argument(
         "--random-seed",
         type=int,
         default=None,
         dest="random_seed",
-        help="Override random seed (default: z3alpha.config.synthesis.DEFAULT_RANDOM_SEED)",
+        help="Override stage-one random seed (default: z3alpha.config.synthesis.DEFAULT_RANDOM_SEED)",
     )
-    parser.add_argument(
-        "--ml-selector",
-        action="store_true",
+    parser.add_argument("--from-library", type=Path, help="Reuse a saved strategy_library.jsonl")
+    parser.add_argument("--stop-after", choices=("discovery", "portfolio"))
+    outputs = parser.add_mutually_exclusive_group()
+    outputs.add_argument("--stage2", choices=("branched-mcts", "ml-selector", "single"))
+    outputs.add_argument(
+        "--ml-selector", dest="stage2", action="store_const", const="ml-selector",
         help="Use PWC ML selector instead of the default stage-2 branched MCTS",
     )
     parser.add_argument(
@@ -175,12 +151,14 @@ def main():
         help="Sampling temperature for --llm-prior (default: 0)",
     )
     args = parser.parse_args()
-    env = load_env_config()
-    check_z3_version(env)
+    if args.from_library and args.stop_after == "discovery":
+        parser.error("--from-library already supplies discovery results")
 
     with open(args.json_config, encoding="utf-8") as f:
         user = json.load(f)
     experiment = parse_experiment_config(user)
+    if args.stage2:
+        experiment = replace(experiment, stage2=replace(experiment.stage2, algorithm=args.stage2))
     mcts_config = resolve_mcts_config(args, experiment)
     run = SynthesisRun(experiment=experiment, mcts=mcts_config)
 
@@ -192,15 +170,10 @@ def main():
         if run.experiment.parent_log_dir
         else "experiments/synthesis"
     )
-    log_folder = parent_dir / f"out-{datetime.datetime.now():%Y-%m-%d_%H-%M-%S}"
-
-    assert not log_folder.exists()
+    log_folder = parent_dir / f"out-{datetime.datetime.now():%Y-%m-%d_%H-%M-%S-%f}"
     log_folder.mkdir(parents=True)
-
-    if args.ml_selector:
-        ml_synthesize(run, log_folder, env=env)
-    else:
-        branched_synthesize(run, log_folder, env=env)
+    log.info("Output directory: %s", log_folder)
+    synthesize(run, log_folder, from_library=args.from_library, stop_after=args.stop_after)
 
 
 if __name__ == "__main__":

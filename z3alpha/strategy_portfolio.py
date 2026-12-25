@@ -1,56 +1,47 @@
-from z3alpha.utils import mean_par_n, solved_num
+"""Greedy training-only portfolio construction, independent of discovery."""
+
+from dataclasses import dataclass
+from math import fsum
+
+from z3alpha.config.synthesis import PortfolioConfig
+from z3alpha.strategy_library import StrategyLibrary
+from z3alpha.utils import penalized_time
 
 
-# no incentive for early termination if not solved for now
-# return True if res2 is better than res1
-def compare_performance(res1, res2):
-    if not res2[0]:
-        return False
-    if not res1[0]:
-        return True
-    return res2[1] < res1[1]
+@dataclass(frozen=True)
+class Portfolio:
+    library: StrategyLibrary
+    strategies: list[str]
+    gains: list[float]
+
+    @property
+    def shortlist(self):
+        return [(s, self.library.results[s]) for s in self.strategies]
 
 
-def virtual_add_strategy(cur_best_res, strat_res):
-    assert len(cur_best_res) == len(strat_res)
-    # make a deep copy of the list cur_best_res
-    new_best_res = [None] * len(cur_best_res)
-    beat_count = 0
-    for i in range(len(cur_best_res)):
-        if compare_performance(cur_best_res[i], strat_res[i]):
-            new_best_res[i] = strat_res[i]
-            beat_count += 1
-        else:
-            new_best_res[i] = cur_best_res[i]
-    return new_best_res, beat_count
+def select_portfolio(library: StrategyLibrary, config: PortfolioConfig) -> Portfolio:
+    """Minimize per-instance loss. Ties retain discovery order."""
+    solved = config.objective == "solved"
+    size = len(library.benchmarks)
+    best = [1 if solved else 10 * library.timeout] * size
+    remaining = {
+        strategy: [int(not ok) if solved else penalized_time(ok, seconds, library.timeout, 10)
+                   for ok, seconds, _ in rows]
+        for strategy, rows in library.results.items()
+    }
+    strategies, gains = [], []
+    while remaining and (config.max_size is None or len(strategies) < config.max_size):
+        def improvement(strategy):
+            delta = fsum(max(0, b - c) for b, c in zip(best, remaining[strategy]))
+            return delta if solved else delta / size
 
-
-# now only use par10 as metric to select strategies
-N = 10
-
-
-def create_greedy_linear_strategy_portfolio(max_ln_strategies, result_database, timeout):
-    if not result_database:
-        return [], "\n(no strategies evaluated)\n"
-    selected_strat = []
-    log_str = "\n"
-    best_res = [(False, None)] * len(result_database[list(result_database.keys())[0]])
-    i = 0
-    while max_ln_strategies is None or i < max_ln_strategies:
-        best_strat = None
-        best_solved = solved_num(best_res)
-        for strat in result_database:
-            if strat in selected_strat:
-                continue
-            virtual_res, _ = virtual_add_strategy(best_res, result_database[strat])
-            if solved_num(virtual_res) > best_solved:
-                best_strat = strat
-                best_solved = solved_num(virtual_res)
-        if best_strat is None:
+        winner = max(remaining, key=improvement)
+        gain = improvement(winner)
+        if gain <= 0 or (strategies and gain < config.min_improvement):
             break
-        selected_strat.append(best_strat)
-        best_res, _ = virtual_add_strategy(best_res, result_database[best_strat])
-        par2 = mean_par_n(best_res, 2, timeout)
-        log_str += f"Select {i}'th strategy: {best_strat}\nsolved: {solved_num(best_res)},  par2: {par2:.1f}s\n"
-        i += 1
-    return selected_strat, log_str
+        best = list(map(min, best, remaining.pop(winner)))
+        strategies.append(winner)
+        gains.append(gain)
+    if not strategies:
+        raise ValueError("No strategy improved on solving zero training instances")
+    return Portfolio(library, strategies, gains)

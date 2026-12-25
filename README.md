@@ -38,6 +38,54 @@ This runs Z3alpha on 10 QF_NIA benchmarks with 10 stage-1 MCTS simulations, 50 s
 - `linear_selected_strategies.csv` — shortlist of strategies passed to stage 2
 - `synthesized_strategy.txt` — synthesized strategy string
 
+## Reusing a strategy library
+
+Discovery writes `strategy_library.jsonl` alongside the CSV files. Its header
+records the solver version and binary hash, machine, workers, tactic menu,
+search settings, timeout, and ordered training files with SHA-256 hashes.
+Each subsequent line contains one strategy and its per-instance measurements
+in discovery order. The library includes every evaluated strategy, including
+those omitted from the portfolio.
+
+To stop after discovery, run the following command.
+
+```bash
+cfg=data/smoke/configs/synthesis.json
+python -m z3alpha.synthesize "$cfg" --stop-after discovery
+```
+
+Set `library` to the file in the output directory printed by the command.
+Each invocation below creates a new output directory and reuses the same
+measurements. The training files are still needed for probes and features.
+To replay on another machine, change `train_dir` to the copied directory.
+The relative paths, file contents, logic and timeout must match.
+
+```bash
+library="experiments/synthesis/out-<timestamp>/strategy_library.jsonl"
+python -m z3alpha.synthesize "$cfg" --from-library "$library" --stop-after portfolio
+python -m z3alpha.synthesize "$cfg" --from-library "$library" --stage2 single
+python -m z3alpha.synthesize "$cfg" --from-library "$library" --stage2 branched-mcts
+python -m z3alpha.synthesize "$cfg" --from-library "$library" --stage2 ml-selector
+```
+
+The smoke config illustrates the three independent sections. Original flat
+configs using `mcts_sims`, `max_ln_strategies` and `branched_sims` still work.
+Use only one form per section. Both MCTS stages accept their own `simulations`,
+`c_uct` and `random_seed`. The ML selector uses the stage-two seed.
+
+- `portfolio.objective` can be `solved` (default) or `par10`. Greedy selection
+  starts with the best single strategy for this objective, breaking ties in
+  discovery order. Each addition uses the best outcome per training instance
+  across the portfolio.
+- `portfolio.max_size` caps the number of strategies. Omit it for no cap.
+  After the first strategy, each addition must improve the objective by a
+  positive amount at least as large as `min_improvement` (default 0).
+  Units are additional solves or seconds saved in mean PAR-10.
+- `portfolio.json` records the source library hash, selection settings, ordered
+  strategies and gains. `stage2.json` records the final method and settings.
+  Single and branched synthesis write `synthesized_strategy.txt`. ML selection
+  writes `selector.pkl`. The existing `--ml-selector` flag remains available.
+
 ## Tactic and Parameter Configuration
 
 The tactic action space and the asscociated parameter search grids are defined in `z3alpha/tactics/logic_configs/`, one JSON file per SMT-LIB logic (e.g. `QF_NIA.json`). Each top-level key is a Z3 tactic name:
@@ -65,7 +113,8 @@ with the rollout reward and tunes parameters during traversal and rollout.
 The optional `--llm-prior` flag selects PUCT when no mode is specified.
 Stage two retains its existing search policy.
 
-Each search stage uses its own random generator initialized by `--random-seed`.
+Each search stage uses its own random generator. The CLI flags `--random-seed`
+and `--c-uct` override only stage one. Configure stage two separately in JSON.
 For identical evaluation results and priors, reordering tactics, parameter names,
 or candidate values in JSON leaves rollouts and tie-breaking unchanged. Exact
 ties are sampled uniformly. Changing the candidate set can change the trajectory

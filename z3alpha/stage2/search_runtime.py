@@ -4,13 +4,11 @@ from __future__ import annotations
 
 import logging
 import time
-from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable
 
 from z3 import Goal, Probe, parse_smt2_file
 
-from z3alpha.evaluator import SolverEvaluator
 from z3alpha.mcts import BaseMCTSRun, MctsConfig
 from z3alpha.stage2.strategy_tree import (
     PERCENTILES,
@@ -18,7 +16,8 @@ from z3alpha.stage2.strategy_tree import (
     Stage2Context,
 )
 from z3alpha.stage2.utils import encode_linear_strategies
-from z3alpha.config import SynthesisRun
+from z3alpha.config.synthesis import Stage2Config
+from z3alpha.strategy_portfolio import Portfolio
 from z3alpha.utils import calculate_percentile, reward_dispatcher
 
 log = logging.getLogger(__name__)
@@ -69,8 +68,9 @@ def create_probe_stats(bench_lst):
     return probe_stats, probe_records
 
 
-def build_stage2_context(results, bench_list, num_strategies):
-    results = results[:num_strategies]
+def build_stage2_context(portfolio: Portfolio):
+    results = portfolio.shortlist
+    bench_list = portfolio.library.benchmarks
     result_by_strategy = {strat: res_lst for strat, res_lst in results}
     selected_strategies = list(result_by_strategy.keys())
     action_lists, solver_actions, preprocess_actions, strategy_to_actions = (
@@ -144,8 +144,6 @@ class Stage2StrategyGame:
         logic,
         timeout,
         stage2_context: Stage2Context,
-        batch_size,
-        z3path,
         params_for: Callable[[Any], dict | None] = _no_params,
     ):
         self.benchmarks = training_lst
@@ -156,12 +154,6 @@ class Stage2StrategyGame:
         )
         self.stage2_context: Stage2Context = stage2_context
         self.probe_records = self.stage2_context.probe_records
-        self.simulator = SolverEvaluator(
-            z3path,
-            training_lst,
-            timeout,
-            batch_size,
-        )
         self.timeout = timeout
         self._params_for = params_for
 
@@ -232,41 +224,27 @@ class Stage2MCTSRun(BaseMCTSRun):
             self.logic,
             self.timeout,
             self._stage2_context,
-            self.batch_size,
-            z3path=self.z3path,
             params_for=self.params_for,
         )
 
 
 def run_branched_synthesis(
-    run: SynthesisRun,
-    shortlist: list[tuple[str, list]],
-    bench_lst: list[str],
+    portfolio: Portfolio,
+    config: Stage2Config,
     log_folder: Path,
+    value_type: str,
 ) -> str:
-    """Run MCTS over conditional strategies; write ``synthesized_strategy.txt`` under ``log_folder``."""
-    experiment = run.experiment
-    num_strat = experiment.max_ln_strategies
-    context = build_stage2_context(shortlist, bench_lst, num_strat)
-    log.info(f"preprocess dict: {context.preprocess_actions}")
-    log.info(f"solver dict: {context.solver_actions}")
-    log.info(f"converted selected strategies: {context.seed_action_sequences}")
-
-    logic = experiment.logic
-    z3path = experiment.z3path or "z3"
-
+    """Fit a conditional strategy using the selected measurements and probes."""
+    library = portfolio.library
+    context = build_stage2_context(portfolio)
     branched_start = time.time()
     log.info("Branched MCTS search starts")
-
-    branched_config = replace(run.mcts, sim_num=experiment.branched_sims)
+    branched_config = MctsConfig(
+        sim_num=config.simulations, timeout=library.timeout, c_uct=config.c_uct,
+        random_seed=config.random_seed, search_mode="layered-puct",
+    )
     mcts_run = Stage2MCTSRun(
-        branched_config,
-        context,
-        bench_lst,
-        logic,
-        z3path,
-        experiment.value_type,
-        log_folder,
+        branched_config, context, library.benchmarks, library.logic, None, value_type, log_folder,
     )
     mcts_run.start()
     best_strategy = mcts_run.get_best_strat()
