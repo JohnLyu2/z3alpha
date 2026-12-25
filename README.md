@@ -56,6 +56,15 @@ The tactic action space and the asscociated parameter search grids are defined i
 - Tactics with `"solver": true` terminate a strategy (leaf nodes); others are preprocessing steps.
 - `"params"` defines the parameter search grid: `"default"` is Z3's own default for that parameter (omitted from the synthesized strategy string if selected); `"values"` is the candidate set to explore.
 
+Stage one defaults to `--search-mode layered-uct`. New tactic edges start at zero.
+Parameter bandits are keyed by the tactic path and run only during tree traversal.
+Random rollouts use default parameters. Both levels retain the maximum reward.
+
+Use `--search-mode layered-puct` for the previous policy, which seeds new edges
+with the rollout reward and tunes parameters during traversal and rollout.
+The optional `--llm-prior` flag selects PUCT when no mode is specified.
+Stage two retains its existing search policy.
+
 Each search stage uses its own random generator initialized by `--random-seed`.
 For identical evaluation results and priors, reordering tactics, parameter names,
 or candidate values in JSON leaves rollouts and tie-breaking unchanged. Exact

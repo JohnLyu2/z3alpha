@@ -142,6 +142,10 @@ def main():
         help="Use PWC ML selector instead of the default stage-2 branched MCTS",
     )
     parser.add_argument(
+        "--search-mode", choices=("layered-uct", "layered-puct"),
+        help="Stage-one policy (default: layered-uct, or layered-puct with --llm-prior)",
+    )
+    parser.add_argument(
         "--llm-prior",
         action="store_true",
         help="Use OpenAI Chat Completions to score legal tactics as PUCT priors (stage 1 only; needs OPENAI_API_KEY)",

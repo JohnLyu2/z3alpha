@@ -44,7 +44,10 @@ class LinearStrategyGame:
         return self.strat_ast.legal_actions(rollout)
 
     def step(self, action):
-        self.strat_ast.apply_rule(action, self._params_for(action))
+        self.step_with_params(action, self._params_for(action))
+
+    def step_with_params(self, action, params):
+        self.strat_ast.apply_rule(action, params)
 
     # every entry in the resLst is (solved, time, res)
     def get_s1_res_list(self, database):

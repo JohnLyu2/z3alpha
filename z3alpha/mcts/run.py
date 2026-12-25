@@ -1,4 +1,4 @@
-"""Shared MCTS engine: ``MctsConfig``, ``BaseMCTSRun`` (PUCT selection)."""
+"""Shared MCTS engine: ``MctsConfig``, ``BaseMCTSRun`` (UCT and PUCT selection)."""
 
 from __future__ import annotations
 
@@ -44,6 +44,16 @@ class MctsConfig:
     is_mean: bool = DEFAULT_IS_MEAN
     llm_prior: LLMPriorConfig | None = None
     param_selector: ParamSelectionConfig | None = None
+    search_mode: str = "layered-uct"
+
+    def __post_init__(self):
+        if self.search_mode not in {"layered-uct", "layered-puct"}:
+            raise ValueError("Unknown stage-one search mode")
+        if self.search_mode == "layered-uct":
+            if self.is_mean or (self.llm_prior and self.llm_prior.enabled):
+                raise ValueError("Layered UCT requires maximum backup and no priors")
+            if self.param_selector is not None and not self.param_selector.enabled:
+                raise ValueError("Layered UCT requires parameter selection")
 
 
 class BaseMCTSRun:
@@ -72,6 +82,7 @@ class BaseMCTSRun:
         self.config = config
         self.rng = Random(config.random_seed)
         self.num_simulations = config.sim_num
+        self.use_uct = self.stage == 1 and config.search_mode == "layered-uct"
         self.is_mean = config.is_mean
         self.c_uct = config.c_uct
         self.training_list = bench_lst
@@ -123,6 +134,8 @@ class BaseMCTSRun:
         children as worst-case (reward is normalized to [0, 1]), so the
         explore term has to do all the work to ever revisit them.
         """
+        if self.use_uct:
+            return
         for child in node.children.values():
             if child.visit_count == 0:
                 child.value_est = float(value)
@@ -167,7 +180,7 @@ class BaseMCTSRun:
         lines = [f"\nSelect at {self._trace_format_node(node)}"]
         hdr = (
             f"{'action':<{label_w}}"
-            f"{'PUCT':>9} {'Exploit':>9} {'Explore':>9} {'N_c/N_p':>9} {'Prior':>9}"
+            f"{'UCT' if self.use_uct else 'PUCT':>9} {'Exploit':>9} {'Explore':>9} {'N_c/N_p':>9} {'Prior':>9}"
         )
         ruler = "-" * len(hdr.expandtabs())
         for title, grp in groups:
@@ -208,7 +221,8 @@ class BaseMCTSRun:
                 p = child_node.prior
                 n_ch = child_node.visit_count
                 explore_score = (
-                    self.c_uct * p * math.sqrt(parent_n) / (1 + n_ch)
+                    self.c_uct * math.sqrt(math.log(parent_n) / (n_ch + 0.001))
+                    if self.use_uct else self.c_uct * p * math.sqrt(parent_n) / (1 + n_ch)
                 )
                 puct = value_score + explore_score
                 rows.append(
@@ -221,8 +235,11 @@ class BaseMCTSRun:
             node = node.children[selected]
             self.trace_log.debug(f"  Selected action {self._trace_format_action(selected)}")
             search_path.append(node)
-            self.env.step(selected)
+            self._step_tree(selected, node)
         return node, search_path
+
+    def _step_tree(self, action, child):
+        self.env.step(action)
 
     def _expand_node(
         self, node: MCTSNode, actions, priors: dict[Any, float] | None = None

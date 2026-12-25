@@ -62,6 +62,7 @@ def test_resolve_mcts_config_defaults():
         llm_prior=None,
         param_selector=ParamSelectionConfig(enabled=True, c_ucb=DEFAULT_PARAM_C_UCB),
     )
+    assert cfg.search_mode == "layered-uct"
     assert cfg.is_mean is False
 
 

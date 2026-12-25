@@ -110,6 +110,7 @@ def resolve_mcts_config(args: MctsCliArgs, experiment: ExperimentConfig) -> Mcts
         c_uct=DEFAULT_C_UCT if args.c_uct is None else args.c_uct,
         random_seed=DEFAULT_RANDOM_SEED if args.random_seed is None else args.random_seed,
         is_mean=DEFAULT_IS_MEAN,
+        search_mode=getattr(args, "search_mode", None) or ("layered-puct" if llm_prior else "layered-uct"),
         llm_prior=llm_prior,
         param_selector=param_selector,
     )

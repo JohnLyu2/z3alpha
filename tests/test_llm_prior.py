@@ -38,6 +38,7 @@ def test_resolve_mcts_config_llm_prior_flags():
         }
     )
     cfg = resolve_mcts_config(Args(), experiment)
+    assert cfg.search_mode == "layered-puct"
     assert cfg.llm_prior is not None
     assert cfg.llm_prior.enabled is True
     assert cfg.llm_prior.model == "gpt-4o"

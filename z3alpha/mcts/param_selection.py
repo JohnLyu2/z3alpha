@@ -13,6 +13,8 @@ from typing import Any, Protocol, runtime_checkable
 
 from z3alpha.mcts.sampling import random_argmax
 
+Prefix = str | tuple[Any, ...]
+
 DEFAULT_PARAM_C_UCB = 0.2
 
 
@@ -29,15 +31,14 @@ class ParamSelector(Protocol):
     def select(
         self,
         logic: str,
-        partial_strategy: str,
+        partial_strategy: Prefix,
         tactic_name: str,
         param_grid: dict[str, dict[str, Any]],
         sim_id: int | None = None,
     ) -> dict[str, Any]:
         """Return {param_name: chosen_value} for one tactic application.
 
-        ``partial_strategy`` is the rendered strategy string *before* this
-        tactic is applied (same convention as ``LLMPriorScorer.score``).
+        The prefix is either the rendered strategy or the tree action path.
         """
         ...
 
@@ -62,33 +63,30 @@ class MabParamSelector:
         self.c_ucb = c_ucb
         self.is_mean = is_mean
         # key -> total selections (used as N in UCB1 ln(N)/n)
-        self._visits: dict[tuple[str, str], int] = {}
+        self._visits: dict[tuple[Prefix, str], int] = {}
         # key -> {param_name -> {value -> [n, q]}}
-        self._mabs: dict[tuple[str, str], dict[str, dict[Any, list[int | float]]]] = {}
+        self._mabs: dict[tuple[Prefix, str], dict[str, dict[Any, list[int | float]]]] = {}
         # selections not yet backed up (cleared by backup_episode)
-        self._pending: list[tuple[tuple[str, str], dict[str, Any]]] = []
+        self._pending: list[tuple[tuple[Prefix, str], dict[str, Any]]] = []
+
+    def _score(self, q, n, total_n):
+        return float("inf") if n == 0 else q + self.c_ucb * math.sqrt(math.log(total_n) / n)
 
     def select(
         self,
         logic: str,
-        partial_strategy: str,
+        partial_strategy: Prefix,
         tactic_name: str,
         param_grid: dict[str, dict[str, Any]],
         sim_id: int | None = None,
     ) -> dict[str, Any]:
-        key: tuple[str, str] = (partial_strategy, tactic_name)
+        key: tuple[Prefix, str] = (partial_strategy, tactic_name)
         mabs = self._mabs.setdefault(key, {})
         chosen: dict[str, Any] = {}
         for pname, spec in sorted(param_grid.items()):
             arms = mabs.setdefault(pname, {v: [0, 0.0] for v in spec["values"]})
-            # UCB1: N = total arm pulls for this param's bandit (standard convention).
-            # Unvisited arms (n=0) get +inf so all arms are tried before exploitation
-            # begins -- this is the standard UCB1 guarantee.
             total_n = sum(n for n, _ in arms.values())
-            scores = (
-                (val, float("inf") if n == 0 else q + self.c_ucb * math.sqrt(math.log(total_n) / n))
-                for val, (n, q) in arms.items()
-            )
+            scores = ((val, self._score(q, n, total_n)) for val, (n, q) in arms.items())
             chosen[pname] = random_argmax(scores, self.rng)
         self._pending.append((key, chosen))
         return chosen
@@ -107,3 +105,10 @@ class MabParamSelector:
                     q = max(q, reward)
                 mabs[pname][val] = [n + 1, q]
         self._pending.clear()
+
+
+class UctParamSelector(MabParamSelector):
+    """IJCAI 2024 parameter bandits, with seeded tie-breaking."""
+
+    def _score(self, q, n, total_n):
+        return q + self.c_ucb * math.sqrt(math.log(total_n + 1) / (n + 0.001))

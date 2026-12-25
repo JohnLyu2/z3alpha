@@ -9,7 +9,7 @@ from typing import Any
 
 from z3alpha.environment import LinearStrategyGame
 from z3alpha.mcts.llm_prior import LLMPriorScorer
-from z3alpha.mcts.param_selection import MabParamSelector, ParamSelector
+from z3alpha.mcts.param_selection import MabParamSelector, ParamSelector, ParamSelectionConfig, UctParamSelector
 from z3alpha.mcts.run import BaseMCTSRun, MctsConfig
 from z3alpha.utils import mean_par_n, solved_num
 
@@ -61,10 +61,25 @@ class LinearStrategySearchRun(BaseMCTSRun):
             self._scorer = LLMPriorScorer(replace(lp, qa_log_path=llm_log_path))
         self._param_selector: ParamSelector | None = None
         ps = self.config.param_selector
-        if ps is not None and ps.enabled:
+        if self.use_uct:
+            self._param_selector = UctParamSelector((ps or ParamSelectionConfig()).c_ucb, is_mean=False, rng=self.rng)
+        elif ps is not None and ps.enabled:
             self._param_selector = MabParamSelector(c_ucb=ps.c_ucb, is_mean=self.is_mean, rng=self.rng)
 
+    def _step_tree(self, action, child):
+        if self.use_uct:
+            prefix = tuple(child.action_history[:-1])
+            self.env.step_with_params(action, self._select_params(action, prefix))
+        else:
+            super()._step_tree(action, child)
+
     def params_for(self, action):
+        # The UCT tree supplies settings explicitly. Its random suffix uses defaults.
+        if self.use_uct:
+            return None
+        return self._select_params(action, str(self.env))
+
+    def _select_params(self, action, prefix):
         if self._param_selector is None:
             return None
         grid = (self.logic_config or {}).get("params", {}).get(action)
@@ -72,7 +87,7 @@ class LinearStrategySearchRun(BaseMCTSRun):
             return None
         selected = self._param_selector.select(
             self.logic,
-            str(self.env),
+            prefix,
             action,
             grid,
             sim_id=self.num_sim,

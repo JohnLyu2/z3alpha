@@ -151,7 +151,7 @@ def _make_linear_run(tmp_path, logic_config, mcts=None):
     """Return a LinearStrategySearchRun with env initialised, ready to call params_for."""
     if mcts is None:
         mcts = MctsConfig(
-            sim_num=1, timeout=1, c_uct=0.5, random_seed=0,
+            sim_num=1, timeout=1, c_uct=0.5, random_seed=0, search_mode="layered-puct",
             param_selector=ParamSelectionConfig(enabled=True, c_ucb=DEFAULT_PARAM_C_UCB),
         )
     log_dir = tmp_path / "run"
@@ -183,7 +183,7 @@ _TWO_PARAM_CONFIG = {
 
 
 def test_params_for_returns_none_when_selector_disabled(tmp_path):
-    mcts = MctsConfig(sim_num=1, timeout=1, c_uct=0.5, random_seed=0)
+    mcts = MctsConfig(sim_num=1, timeout=1, c_uct=0.5, random_seed=0, search_mode="layered-puct")
     run = _make_linear_run(tmp_path, _SINGLE_PARAM_CONFIG, mcts=mcts)
     assert run.params_for("smt") is None
     assert run.params_for(99) is None
