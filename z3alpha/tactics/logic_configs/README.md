@@ -15,13 +15,8 @@ versions.
 
 ## Z3-alpha study profiles
 
-The five stock QF profiles contain the union of tactics reachable from each
-starting logic in study revision `e753a54` (`alphasmt/strat_tree.py`),
-with the candidate values for that starting logic from `alphasmt/params.py`.
-Each tactic is available directly. For example, QF_NIA includes the QF_BV
-and SAT actions previously reached via `nla2bv` and bit-blasting. The flat
-menu permits additional orderings, including `bit-blast` without a preceding
-`simplify`. The QF_LIA study grammar disabled the `pb2bv` conversion.
+Each logic profile defines the tactics available to stage one and the
+candidate values for tunable parameters.
 
 | Starting logic | Tactics | Tunable tactic parameters |
 | --- | ---: | ---: |
@@ -41,13 +36,15 @@ they omit the solver default, as for `nla2bv_max_bv_size`.
 
 ## Format
 
-Top-level keys are Z3 tactic names. Linear search uses these names directly as actions. Each entry is:
+Top-level keys are Z3 tactic names. Linear search uses these names directly as actions. Here is a one-tactic example.
 
 ```json
-"simplify": {
-  "solver": false,
-  "params": {
-    "elim_and": { "default": "false", "values": ["true", "false"] }
+{
+  "simplify": {
+    "solver": false,
+    "params": {
+      "elim_and": { "default": "false", "values": ["true", "false"] }
+    }
   }
 }
 ```
@@ -65,8 +62,8 @@ Top-level keys are Z3 tactic names. Linear search uses these names directly as a
 A tactic with no params at all (e.g. `"ctx-simplify": {}`) is just applied
 by name, with no `using-params` wrapper.
 
-The `"params"` grids are consumed by the UCB1 MAB parameter search during
-stage-1 MCTS (see [`z3alpha/mcts/param_selection.py`](../../mcts/param_selection.py)).
+During stage-one tree traversal, [parameter bandits](../../mcts/param_selection.py)
+choose among the configured values. Random rollouts use Z3 defaults.
 
 ## Keeping this in sync with z3
 

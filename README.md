@@ -1,19 +1,33 @@
-**Z3alpha** synthesizes efficient Z3 strategies tailored to your problem set! See our [IJCAI'24 paper](https://arxiv.org/abs/2401.17159) and [extended journal paper](https://doi.org/10.1007/s00236-025-00495-x) for technical details.
+# Z3-alpha
 
-Our tool is built on top of the [Z3 SMT solver](https://github.com/Z3Prover/z3).
+**Z3-alpha** synthesizes Z3 strategies for a collection of SMT instances.
+See the [IJCAI 2024 paper](https://arxiv.org/abs/2401.17159) and
+[extended journal paper](https://doi.org/10.1007/s00236-025-00495-x) for the algorithms.
 
-Z3alpha has won multiple divisions at SMT-COMP in 2024, 2025, and 2026, including nonlinear integer and real arithmetic. See our [SMT-COMP results](#smt-comp-results) for highlights and official rankings.
+Z3-alpha has won multiple divisions at SMT-COMP in 2024, 2025, and 2026, including nonlinear integer and real arithmetic. See our [SMT-COMP results](#smt-comp-results) for highlights and official rankings.
+
+## How Z3-alpha works
+
+1. **Discover linear strategies.** Layered Monte Carlo tree search uses UCT to
+   choose tactics and separate bandits to tune their parameters. Z3 evaluates
+   each completed strategy on the training instances.
+2. **Select a portfolio.** Greedy selection starts with the best single strategy
+   and adds strategies that improve the portfolio on the training set.
+3. **Synthesize a branched strategy.** Stage two searches for conditions and
+   time limits that combine the selected strategies. It scores candidates
+   using benchmark probes and the measurements from stage one.
 
 ## Setup
 
 ```bash
 python -m venv venv
 source venv/bin/activate  # Unix/macOS
-pip install z3-solver
-pip3 install -e .
+python -m pip install "z3-solver==4.16.0.0" -e .
+z3 --version
 ```
 
-Z3alpha requires a Z3 binary and runs benchmarks in parallel workers. Before running any synthesis or evaluation, specify machine-specific settings in `env_config.json` at the repo root — these control which Z3 binary is used and how many parallel workers are launched:
+The example uses Z3 4.16.0, matching the supplied [machine settings](env_config.json).
+If you use another installation, update the following fields as needed.
 
 - `z3_path` — path to the Z3 binary (default: `z3` on `PATH`)
 - `z3_version` — if set, the binary version is verified at startup
@@ -30,102 +44,18 @@ A smoke-test configuration for QF\_NIA is provided at `data/smoke/configs/synthe
 python -m z3alpha.synthesize data/smoke/configs/synthesis.json
 ```
 
-This runs Z3alpha on 10 QF_NIA benchmarks with 10 stage-1 MCTS simulations, 50 stage-2 simulations, and a 2-second per-benchmark timeout.
+This runs Z3-alpha on 10 QF_NIA benchmarks with 10 stage-1 MCTS simulations, 50 stage-2 simulations, and a 2-second per-benchmark timeout.
 
-**Output files** (in `experiments/synthesis/out-<timestamp>/`):
-- `linear_strategy_summary.csv` — per-strategy: simulation id, strategy string, `n_solved`, `par2_avg`, `par10_avg`
-- `linear_strategy_per_benchmark.csv` — per-instance outcomes (`sat`/`unsat`/`timeout`/`error`, solve time)
-- `linear_selected_strategies.csv` — shortlist of strategies passed to stage 2
-- `synthesized_strategy.txt` — synthesized strategy string
+Open `synthesized_strategy.txt` in the printed output directory to see the
+final strategy. Keep `strategy_library.jsonl` to reuse the training results.
 
-## Reusing a strategy library
+## Guides
 
-Discovery writes `strategy_library.jsonl` alongside the CSV files. Its header
-records the solver version and binary hash, machine, workers, tactic menu,
-search settings, timeout, and ordered training files with SHA-256 hashes.
-Each subsequent line contains one strategy and its per-instance measurements
-in discovery order. The library includes every evaluated strategy, including
-those omitted from the portfolio.
-
-To stop after discovery, run the following command.
-
-```bash
-cfg=data/smoke/configs/synthesis.json
-python -m z3alpha.synthesize "$cfg" --stop-after discovery
-```
-
-Set `library` to the file in the output directory printed by the command.
-Each invocation below creates a new output directory and reuses the same
-measurements. The training files are still needed for probes and features.
-To replay on another machine, change `train_dir` to the copied directory.
-The relative paths, file contents, logic and timeout must match.
-
-```bash
-library="experiments/synthesis/out-<timestamp>/strategy_library.jsonl"
-python -m z3alpha.synthesize "$cfg" --from-library "$library" --stop-after portfolio
-python -m z3alpha.synthesize "$cfg" --from-library "$library" --stage2 single
-python -m z3alpha.synthesize "$cfg" --from-library "$library" --stage2 branched-mcts
-python -m z3alpha.synthesize "$cfg" --from-library "$library" --stage2 ml-selector
-```
-
-The smoke config illustrates the three independent sections. Original flat
-configs using `mcts_sims`, `max_ln_strategies` and `branched_sims` still work.
-Use only one form per section. Both MCTS stages accept their own `simulations`,
-`c_uct` and `random_seed`. The ML selector uses the stage-two seed.
-
-- `portfolio.objective` can be `solved` (default) or `par10`. Greedy selection
-  starts with the best single strategy for this objective, breaking ties in
-  discovery order. Each addition uses the best outcome per training instance
-  across the portfolio.
-- `portfolio.max_size` caps the number of strategies. Omit it for no cap.
-  After the first strategy, each addition must improve the objective by a
-  positive amount at least as large as `min_improvement` (default 0).
-  Units are additional solves or seconds saved in mean PAR-10.
-- `portfolio.json` records the source library hash, selection settings, ordered
-  strategies and gains. `stage2.json` records the final method and settings.
-  Single and branched synthesis write `synthesized_strategy.txt`. ML selection
-  writes `selector.pkl`. The existing `--ml-selector` flag remains available.
-
-## Tactic and Parameter Configuration
-
-The tactic action space and the asscociated parameter search grids are defined in `z3alpha/tactics/logic_configs/`, one JSON file per SMT-LIB logic (e.g. `QF_NIA.json`). Each top-level key is a Z3 tactic name:
-
-```json
-"simplify": {
-  "solver": false,
-  "params": {
-    "elim_and": { "default": "false", "values": ["true", "false"] },
-    "hoist_mul": { "default": "false", "values": ["true", "false"] }
-  }
-},
-"smt": { "solver": true }
-```
-
-- Tactics with `"solver": true` terminate a strategy (leaf nodes); others are preprocessing steps.
-- `"params"` defines the parameter search grid: `"default"` is Z3's own default for that parameter (omitted from the synthesized strategy string if selected); `"values"` is the candidate set to explore.
-
-Stage one defaults to `--search-mode layered-uct`. New tactic edges start at zero.
-Parameter bandits are keyed by the tactic path and run only during tree traversal.
-Random rollouts use default parameters. Both levels retain the maximum reward.
-
-Use `--search-mode layered-puct` for the previous policy, which seeds new edges
-with the rollout reward and tunes parameters during traversal and rollout.
-The optional `--llm-prior` flag selects PUCT when no mode is specified.
-Stage two retains its existing search policy.
-
-Each search stage uses its own random generator. The CLI flags `--random-seed`
-and `--c-uct` override only stage one. Configure stage two separately in JSON.
-For identical evaluation results and priors, reordering tactics, parameter names,
-or candidate values in JSON leaves rollouts and tie-breaking unchanged. Exact
-ties are sampled uniformly. Changing the candidate set can change the trajectory
-even with the same seed. Older runs used configuration order to break ties.
-
-To add a new logic or extend an existing one, create or edit the corresponding file and run the validator to check tactic names, parameter names, and defaults against your Z3 binary:
-
-```bash
-python scripts/validate_logic_configs.py        # check
-python scripts/validate_logic_configs.py --fix  # auto-correct defaults
-```
+- [Configure synthesis and portfolio selection](docs/synthesis.md)
+- [Reuse a strategy library](docs/synthesis.md#reusing-a-strategy-library)
+- [Configure tactics and parameter values](z3alpha/tactics/logic_configs/README.md)
+- [Evaluate solvers and synthesized strategies](data/ijcai24/configs/eval/README.md)
+- [Find datasets and example configurations](data/README.md)
 
 ## IJCAI-24 Reproduction
 
@@ -137,17 +67,14 @@ The scripts in `data/ijcai24/benchmarks/download_scripts/` will download all ben
 ./data/ijcai24/benchmarks/download_scripts/download_fastsmt_benchmarks.sh
 ```
 
-### Z3alpha Strategy Synthesis
+### Z3-alpha Strategy Synthesis
 
-We provide configuration JSON files for the experiments in `data/ijcai24/configs/synthesis/`. When under the repository root, run the following command with the corresponding configuration file. 
-
-For example, to synthesize a strategy for *leipzig*, run:
+After downloading the benchmarks, run a [synthesis configuration](data/ijcai24/configs/synthesis/)
+from the repository root. For example, use this command for Leipzig.
 
 ```bash
 python -m z3alpha.synthesize data/ijcai24/configs/synthesis/leipzig.json
 ```
-
-Before running the script, ensure to adjust the JSON configuration file to match your computer's specifications.
 
 ### Evaluation
 
@@ -159,21 +86,12 @@ python scripts/eval_solvers.py data/ijcai24/configs/eval/leipzig.json
 
 Each evaluation creates a fresh run directory under `res_dir` with resolved settings, per-instance results, and mean PAR scores. See the [evaluation recipe format](data/ijcai24/configs/eval/README.md).
 
-Search and evaluation share per-instance solver measurements in
-`$XDG_CACHE_HOME/z3alpha/measurements.sqlite3` (by default under `~/.cache`).
-Matching rows reuse the original status and wall time. The key includes the host,
-solver path and executable digest, arguments, timeout, worker count, strategy
-text, and benchmark path and content digest. Each search still counts every
-distinct strategy it discovers. Set `Z3ALPHA_RESULT_CACHE` to a database path
-to isolate a comparison, or to `off` to collect fresh timings. Use a separate
-database if external solver dependencies or machine conditions change.
-
-
-
+Synthesis and evaluation share a [measurement cache](docs/synthesis.md#measurement-cache).
+Set `Z3ALPHA_RESULT_CACHE=off` to collect fresh timings.
 
 ## SMT-COMP Results
 
-Z3alpha competed in the Single Query Track in 2024, 2025, and 2026. The table highlights its division wins under the Sequential Performance scoring scheme; the official results also list other scoring schemes and full rankings.
+Z3-alpha competed in the Single Query Track in 2024, 2025, and 2026. The table highlights its division wins under the Sequential Performance scoring scheme; the official results also list other scoring schemes and full rankings.
 
 | Year | Sequential Performance division wins | Official results |
 | --- | --- | --- |
@@ -184,7 +102,7 @@ Z3alpha competed in the Single Query Track in 2024, 2025, and 2026. The table hi
 Additional wins include UNSAT Performance in QF_Datatypes (2024), SAT Performance in QF_LinearIntArith (2024 and 2025), and UNSAT Performance in QF_Equality_NonLinearArith (2026).
 
 ## License
-Z3alpha is licensed under the [Apache 2.0 License](https://www.apache.org/licenses/LICENSE-2.0).
+Z3-alpha is licensed under the [Apache 2.0 License](https://www.apache.org/licenses/LICENSE-2.0).
 
 
 ### Citing this Work
