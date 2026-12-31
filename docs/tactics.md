@@ -28,7 +28,7 @@ candidate values for tunable parameters.
 | QF_S | 12 | 4 |
 
 The QF_S study used a custom Z3str4 build for its string tactics. Its
-[synthesis configuration](../artifacts/ijcai24/configs/synthesis/qfs.json)
+[experiment configuration](../artifacts/ijcai24/configs/experiments.json)
 loads the [Z3str4 profile](../artifacts/ijcai24/configs/z3str4/QF_S.json).
 Use the study's solver build for this profile. Parameter counts count each
 tactic–parameter pair once. Candidate values follow the study even when

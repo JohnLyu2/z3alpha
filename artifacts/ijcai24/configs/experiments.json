@@ -1,0 +1,14 @@
+{
+  "AProVE": {"logic": "QF_NIA", "fastsmt": "qf_nia/AProVE"},
+  "LassoRanker": {"logic": "QF_NRA", "train_size": 500, "family": "LassoRanker"},
+  "Sage2": {"logic": "QF_BV", "fastsmt": "sage2", "timeouts": [10, 60, 300]},
+  "core": {"logic": "QF_BV", "fastsmt": "qf_bv/bruttomesso/core"},
+  "hycomp": {"logic": "QF_NRA", "fastsmt": "qf_nra/hycomp"},
+  "leipzig": {"logic": "QF_NIA", "fastsmt": "qf_nia/leipzig"},
+  "qfbv": {"logic": "QF_BV", "train_size": 750},
+  "qflia": {"logic": "QF_LIA", "train_size": 750},
+  "qflra": {"logic": "QF_LRA", "train_size": 750},
+  "qfnia": {"logic": "QF_NIA", "train_size": 750},
+  "qfnra": {"logic": "QF_NRA", "train_size": 750},
+  "qfs": {"logic": "QF_S", "train_size": 750, "logic_config_dir": "z3str4"}
+}
