@@ -44,5 +44,5 @@ def load_logic_config(
     source = path.read_bytes()
     config = _parse(json.loads(source))
     if snapshot_dir is not None:
-        (snapshot_dir / path.name).write_bytes(source)
+        (snapshot_dir / "tactics.json").write_bytes(source)
     return config

@@ -7,6 +7,7 @@ solves benchmarks.  All tests require a real z3 binary.
 from __future__ import annotations
 
 import csv
+import json
 import shutil
 from pathlib import Path
 
@@ -56,33 +57,29 @@ def test_linear_synthesis_output_files(tmp_path):
     assert bench_lst, "benchmark list is empty"
     assert shortlist, "shortlist is empty — no strategy solved any benchmark"
 
-    assert (tmp_path / "linear_strategy_mcts.log").exists()
+    assert (tmp_path / "logs/stage1.log").exists()
 
-    summary = tmp_path / "linear_strategy_summary.csv"
+    summary = tmp_path / "discovery/strategies.csv"
     assert summary.exists()
     rows = list(csv.DictReader(summary.read_text().splitlines()))
     assert rows, "summary CSV has no data rows"
     assert {"id", "strategy", "n_solved", "par2_avg", "par10_avg"} == set(rows[0].keys())
 
-    per_bench = tmp_path / "linear_strategy_per_benchmark.csv"
+    per_bench = tmp_path / "discovery/measurements.csv"
     assert per_bench.exists()
     assert list(csv.DictReader(per_bench.read_text().splitlines())), "per-benchmark CSV has no data rows"
 
-    selected = tmp_path / "linear_selected_strategies.csv"
-    assert selected.exists()
-    strats = [r["strat"] for r in csv.DictReader(selected.read_text().splitlines())]
-    assert strats, "no strategies written to linear_selected_strategies.csv"
+    assert (tmp_path / "portfolio.json").is_file()
+    assert not (tmp_path / "strategy.txt").exists()
+    assert "stage2" not in json.loads((tmp_path / "summary.json").read_text())
 
 
 def test_linear_synthesis_shortlist_matches_selected_file(tmp_path):
     portfolio = synthesize(_make_run(max_ln_strategies=2), tmp_path, env=_env(), stop_after="portfolio")
     shortlist = portfolio.strategies
 
-    strats_from_file = [
-        r["strat"]
-        for r in csv.DictReader((tmp_path / "linear_selected_strategies.csv").read_text().splitlines())
-    ]
-    assert [str(s) for s in shortlist] == strats_from_file
+    saved = json.loads((tmp_path / "portfolio.json").read_text())
+    assert saved["strategies"] == [s.to_json() for s in shortlist]
 
 
 def test_linear_synthesis_shortlist_results_match_bench_count(tmp_path):
@@ -107,9 +104,30 @@ def test_ml_synthesize_saves_selector(tmp_path):
 
 def test_branched_synthesize_produces_strategy_file(tmp_path):
     synthesize(_make_run(branched_sims=5), tmp_path, env=_env())
-    strat_file = tmp_path / "synthesized_strategy.txt"
+    strat_file = tmp_path / "strategy.txt"
     assert strat_file.exists()
-    assert strat_file.read_text().strip(), "synthesized_strategy.txt is empty"
+    assert strat_file.read_text().strip(), "strategy.txt is empty"
+    assert {str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*") if p.is_file()} == {
+        "strategy.txt", "summary.json", "config.json", "tactics.json", "portfolio.json",
+        "discovery/library.jsonl", "discovery/measurements.csv", "discovery/strategies.csv",
+        "logs/stage1.log", "logs/stage2.log",
+    }
+    summary = json.loads((tmp_path / "summary.json").read_text())
+    stage1 = summary["stage1"]
+    with (tmp_path / "discovery/measurements.csv").open() as f:
+        rows = list(csv.DictReader(f))
+    solved = {}
+    for row in rows:
+        hits = solved.setdefault(row["strat"], set())
+        if row["status"] in {"sat", "unsat"}:
+            hits.add(row["benchmark"])
+    assert stage1["distinct_strategies"] == len(solved)
+    assert stage1["best_single_solved"] == max(map(len, solved.values()))
+    assert stage1["any_strategy_solved"] == len(set.union(*solved.values()))
+    assert summary["portfolio_size"] == 1
+    assert summary["stage2"]["estimated_solved"] == stage1["best_single_solved"]
+    assert summary["stage2"]["simulations"] == 5
+    assert summary["total_elapsed_seconds"] >= stage1["elapsed_seconds"] + summary["stage2"]["elapsed_seconds"]
 
 
 # ---------------------------------------------------------------------------
@@ -136,7 +154,7 @@ def test_branched_strategy_solves_benchmark(tmp_path):
     bench_lst = portfolio.matrix.benchmarks
     synthesize(run, tmp_path, env=_env())
 
-    strat = (tmp_path / "synthesized_strategy.txt").read_text().strip()
+    strat = (tmp_path / "strategy.txt").read_text().strip()
     evaluator = SolverEvaluator(_Z3_PATH, bench_lst, timeout=2, batch_size=2)
     results = evaluator.evaluate(strat)
 

@@ -5,13 +5,12 @@ import csv
 import json
 import logging
 from dataclasses import asdict
-from datetime import datetime, timezone
 from pathlib import Path
-from tempfile import mkdtemp
 
 from z3alpha.config import setup_logging
 from z3alpha.config.env import check_z3_version, load_env_config
 from z3alpha.evaluation.solver import SolverEvaluator
+from z3alpha.outputs import create_run_dir, write_json
 from z3alpha.utils import create_benchmark_list, mean_par_n, solved_num
 
 log = logging.getLogger(__name__)
@@ -73,16 +72,13 @@ def evaluate(config, env):
             "strategy": strategy,
         }
 
-    parent = Path(config["res_dir"])
-    parent.mkdir(parents=True, exist_ok=True)
-    prefix = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ-")
-    run = Path(mkdtemp(dir=parent, prefix=prefix))
-    (run / "run.json").write_text(json.dumps({
+    run = create_run_dir(Path(config["res_dir"]))
+    write_json(run / "config.json", {
         "config": config, "environment": asdict(env), "solvers": resolved,
         "instances_total": len(paths),
-    }, indent=2) + "\n")
+    })
     log.info("Evaluation directory: %s", run)
-    with (run / "instances.csv").open("w", newline="") as detail, (
+    with (run / "measurements.csv").open("w", newline="") as detail, (
         run / "summary.csv"
     ).open("w", newline="") as summary:
         instances = csv.writer(detail)

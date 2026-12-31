@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import time
 from pathlib import Path
 
 from z3alpha.config import Stage2Config
@@ -12,7 +11,7 @@ from z3alpha.stage2.evaluator import CachedEvaluator
 from z3alpha.stage2.probes import extract_probes
 from z3alpha.stage2.grammar import BranchedStrategyTree, Prefix, Stage2Action, Stage2Context
 from z3alpha.strategy.portfolio import Portfolio
-from z3alpha.utils import reward_dispatcher
+from z3alpha.utils import reward_dispatcher, solved_num
 
 log = logging.getLogger(__name__)
 
@@ -27,7 +26,8 @@ class Stage2StrategyGame(BranchedStrategyTree):
         self.apply_rule(action, None)
 
     def evaluate(self) -> float:
-        return self.reward(self.evaluator.evaluate(self))
+        self.results = self.evaluator.evaluate(self)
+        return self.reward(self.results)
 
 
 class Stage2MCTSRun(BaseMCTSRun):
@@ -46,8 +46,13 @@ class Stage2MCTSRun(BaseMCTSRun):
         self.reward = reward_dispatcher(self.timeout)[value_type]
         super().__init__(
             simulations=config.simulations, seed=config.random_seed, c_uct=config.c_uct,
-            use_uct=False, is_mean=False, trace_path=log_folder / "stage2_mcts_trace.log",
+            use_uct=False, is_mean=False, trace_path=log_folder / "logs/stage2.log",
         )
+
+    def _update_top_strategies(self, value, strategy):
+        if value > self.top_rewards[0]:
+            self.best_solved = solved_num(self.env.results)
+        super()._update_top_strategies(value, strategy)
 
     def _action_key(self, action):
         if isinstance(action, Stage2Action) and action.kind == "tactic":
@@ -63,19 +68,9 @@ def run_branched_synthesis(
     config: Stage2Config,
     log_folder: Path,
     value_type: str,
-) -> str:
-    """Fit a conditional strategy using the selected measurements and probes."""
-    branched_start = time.time()
+) -> tuple[str, int]:
+    """Return the selected strategy and its estimated training solves."""
     log.info("Branched MCTS search starts")
     mcts_run = Stage2MCTSRun(config, portfolio, value_type, log_folder)
     mcts_run.start()
-    best_strategy = mcts_run.get_best_strat()
-
-    strat_path = Path(log_folder) / "synthesized_strategy.txt"
-    with open(strat_path, "w") as f:
-        f.write(best_strategy)
-    log.info(f"Best final strategy saved to: {strat_path}")
-
-    elapsed = time.time() - branched_start
-    log.info(f"Branched MCTS time: {elapsed:.0f}")
-    return best_strategy
+    return mcts_run.get_best_strat(), mcts_run.best_solved

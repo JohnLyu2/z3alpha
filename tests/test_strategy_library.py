@@ -105,10 +105,10 @@ def test_cli_replay_all_modes_without_discovery_or_solver(tmp_path, monkeypatch)
         return folder
 
     with patch("z3alpha.synthesize.load_env_config", return_value=EnvConfig(workers=2)):
-        original = invoke("discover", "--stop-after", "discovery")
-    library = original / "strategy_library.jsonl"
+        original = invoke("discover", "--stop-after", "discovery", "--random-seed", "17")
+    library = original / "discovery/library.jsonl"
     meta = json.loads(library.read_text().splitlines()[0])["provenance"]
-    assert meta["solver_version"] and meta["search"]["random_seed"] == 3
+    assert meta["solver_version"] and meta["search"]["random_seed"] == 17
     assert not (original / "portfolio.json").exists()
     raw["train_dir"] = str(shutil.copytree(source, tmp_path / "relocated"))
     raw["z3path"] = "/missing/z3"
@@ -116,10 +116,10 @@ def test_cli_replay_all_modes_without_discovery_or_solver(tmp_path, monkeypatch)
     with patch("z3alpha.synthesize.discover", side_effect=AssertionError), \
             patch("z3alpha.evaluation.solver.SolverEvaluator.evaluate", side_effect=AssertionError):
         selected = invoke("portfolio", *replay, "--stop-after", "portfolio")
-        assert not (selected / "stage2.json").exists()
+        assert "stage2" not in json.loads((selected / "summary.json").read_text())
         output = tmp_path / "nested folder" / "strategy.txt"
         single = invoke("single", *replay, "--stage2", "single", "--output", str(output))
-        assert output.read_bytes() == (single / "synthesized_strategy.txt").read_bytes()
+        assert output.read_bytes() == (single / "strategy.txt").read_bytes()
         ml = invoke("ml", *replay, "--stage2", "ml-selector")
         seen = []
         start = Stage2MCTSRun.start
@@ -129,14 +129,23 @@ def test_cli_replay_all_modes_without_discovery_or_solver(tmp_path, monkeypatch)
         with patch.object(Stage2MCTSRun, "start", capture):
             output.write_text("previous strategy")
             branch = invoke("branch", *replay, "--output", str(output))
-            assert output.read_bytes() == (branch / "synthesized_strategy.txt").read_bytes()
+            assert output.read_bytes() == (branch / "strategy.txt").read_bytes()
     assert (ml / "selector.pkl").is_file()
-    assert (branch / "synthesized_strategy.txt").read_text()
-    assert (single / "synthesized_strategy.txt").read_text() == str(LinearStrategy.from_json(
+    assert (branch / "strategy.txt").read_text()
+    assert (single / "strategy.txt").read_text() == str(LinearStrategy.from_json(
         json.loads((selected / "portfolio.json").read_text())["strategies"][0]))
     for folder in (single, ml, branch):
         assert (folder / "portfolio.json").read_bytes() == (selected / "portfolio.json").read_bytes()
-        assert not (folder / "linear_strategy_mcts.log").exists()
+        assert not (folder / "logs/stage1.log").exists()
+        assert not (folder / "discovery").exists()
+        settings = json.loads((folder / "config.json").read_text())
+        assert settings["from_library"] == str(library.resolve())
+        assert settings["stage1"]["random_seed"] == 17
+        assert settings["stage1"]["simulations"] == 3
+        summary = json.loads((folder / "summary.json").read_text())
+        assert summary["stage1"]["reused"] is True
+        assert summary["stage1"]["elapsed_seconds"] == 0
+        assert summary["library_load_seconds"] >= 0
     stage2, = seen
     assert (stage2.random_seed, stage2.c_uct, stage2.simulations) == (42, .2, 4)
     assert stage2.algorithm == "branched-mcts"

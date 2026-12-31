@@ -65,3 +65,19 @@ def test_grammar_configuration_limits_actions_and_skips_probes():
 def test_invalid_grammar(invalid):
     with pytest.raises(ValueError):
         Stage2Config(simulations=1, **invalid)
+
+
+def test_estimate_tracks_the_strategy_chosen_by_reward(tmp_path, monkeypatch):
+    from z3alpha.stage2.search import Stage2MCTSRun
+    from z3alpha.strategy.portfolio import Portfolio
+
+    # Eleven fast solves and one timeout beat twelve slow solves under PAR-10.
+    strategies = [LinearStrategy((t,)) for t in (A, B)]
+    rows = {s: [(True, 1., "sat")] * 12 for s in strategies}
+    matrix = PerformanceMatrix.from_results(rows, list(map(str, range(12))), 10)
+    search = Stage2MCTSRun(Stage2Config(simulations=2, max_if_depth=0),
+                           Portfolio("QF_BV", matrix, ()), "par10", tmp_path)
+    results = iter([[(True, .1)] * 11 + [(False, 10.)], [(True, 9.9)] * 12])
+    monkeypatch.setattr(search.evaluator, "evaluate", lambda tree: next(results))
+    search.start()
+    assert search.best_solved == 11

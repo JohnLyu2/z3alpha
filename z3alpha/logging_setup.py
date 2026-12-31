@@ -20,6 +20,7 @@ def attach_file_logger(
 ) -> logging.Logger:
     """Single file, no root propagation; replacing handlers on repeat calls in-process."""
     path = Path(log_file)
+    path.parent.mkdir(parents=True, exist_ok=True)
     lg = logging.getLogger(name)
     lg.propagate = False
     for handler in lg.handlers[:]:

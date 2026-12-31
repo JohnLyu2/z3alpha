@@ -22,7 +22,8 @@ def test_single_and_comparison_runs_share_metrics_and_keep_their_outputs(tmp_pat
     second = evaluate(config, env)
     assert first != second
     for run, names in [(first, ["base"]), (second, ["base", "variant"])]:
-        with (run / "instances.csv").open() as f:
+        assert {p.name for p in run.iterdir()} == {"config.json", "summary.csv", "measurements.csv"}
+        with (run / "measurements.csv").open() as f:
             rows = list(csv.DictReader(f))
         with (run / "summary.csv").open() as f:
             summary = list(csv.DictReader(f))

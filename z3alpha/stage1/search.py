@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 
 class LinearStrategySearchRun(BaseMCTSRun):
-    TRACE_LOG_FILENAME = "linear_strategy_mcts.log"
+    TRACE_LOG_FILENAME = "logs/stage1.log"
 
     def __init__(
         self,
@@ -48,8 +48,10 @@ class LinearStrategySearchRun(BaseMCTSRun):
         )
         self.res_database: dict = {}
         self._strat_first_sim: dict[LinearStrategy, int] = {}
-        self._summary_csv_path = self.log_folder / "linear_strategy_summary.csv"
-        self._per_bench_csv_path = self.log_folder / "linear_strategy_per_benchmark.csv"
+        discovery = Path(log_folder) / "discovery"
+        discovery.mkdir(parents=True, exist_ok=True)
+        self._summary_csv_path = discovery / "strategies.csv"
+        self._per_bench_csv_path = discovery / "measurements.csv"
         self._written_strats: set = set()
         with open(self._summary_csv_path, "w", newline="") as f:
             csv.writer(f).writerow(

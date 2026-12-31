@@ -152,7 +152,7 @@ def test_snapshot_matches_selected_config(tmp_path):
     output = tmp_path / "run"
     output.mkdir()
     load_logic_config("QF_NIA", str(tmp_path), snapshot_dir=output)
-    assert (output / source.name).read_bytes() == source.read_bytes()
+    assert (output / "tactics.json").read_bytes() == source.read_bytes()
 
 
 def test_json_roles_override_catalog_roles(tmp_path):

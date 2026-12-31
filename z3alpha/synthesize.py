@@ -1,12 +1,11 @@
 from dataclasses import asdict, replace
-import csv
 from pathlib import Path
 from shutil import copyfile
 from tempfile import TemporaryDirectory
 import argparse
 import logging
 import json
-import datetime
+from time import perf_counter
 
 from z3alpha.config import (
     PortfolioConfig,
@@ -18,6 +17,7 @@ from z3alpha.config import (
 )
 from z3alpha.config.env import load_env_config
 from z3alpha.evaluation.cache import file_digest
+from z3alpha.outputs import LIBRARY, STRATEGY, create_run_dir, discovery_summary, save_settings, write_json
 from z3alpha.stage1.discovery import discover
 from z3alpha.smt_select import train_pwc_selector
 from z3alpha.stage2.search import run_branched_synthesis
@@ -29,49 +29,65 @@ log = logging.getLogger(__name__)
 
 def prepare_portfolio(library: StrategyLibrary, config: PortfolioConfig, folder: Path, source: Path) -> Portfolio:
     portfolio = select_portfolio(library, config)
-    with (folder / "linear_selected_strategies.csv").open("w", newline="") as out:
-        writer = csv.writer(out)
-        writer.writerow(["strat"])
-        writer.writerows((s,) for s in portfolio.strategies)
-    summary = dict(library_sha256=file_digest(source), config=asdict(config),
-                   strategies=[s.to_json() for s in portfolio.strategies], gains=portfolio.gains)
-    (folder / "portfolio.json").write_text(json.dumps(summary, indent=2) + "\n")
+    write_json(folder / "portfolio.json", {
+        "library_sha256": file_digest(source),
+        "config": asdict(config),
+        "strategies": [s.to_json() for s in portfolio.strategies],
+        "gains": portfolio.gains,
+    })
     return portfolio
 
 
 def fit_strategy(portfolio: Portfolio, config: Stage2Config, folder: Path, *, value_type="par10"):
-    """Fit one of the three consumers of a frozen training portfolio."""
-    (folder / "stage2.json").write_text(json.dumps(dict(
-        **asdict(config), value_type=value_type, logic=portfolio.logic, timeout=portfolio.matrix.timeout,
-    ), indent=2) + "\n")
-    if config.algorithm == "branched-mcts":
-        return run_branched_synthesis(portfolio, config, folder, value_type)
+    """Return the final artifact and its training metrics, if available."""
     if config.algorithm == "ml-selector":
-        selector = train_pwc_selector(
-            portfolio.matrix, random_seed=config.random_seed,
-        )
+        selector = train_pwc_selector(portfolio.matrix, random_seed=config.random_seed)
         selector.save(folder / "selector.pkl")
-        return selector
-    strategy = portfolio.strategies[0]
-    (folder / "synthesized_strategy.txt").write_text(str(strategy))
-    return strategy
+        return selector, {}
+    if config.algorithm == "branched-mcts":
+        strategy, solved = run_branched_synthesis(portfolio, config, folder, value_type)
+        metrics = {"simulations": config.simulations, "estimated_solved": solved}
+    else:
+        strategy = portfolio.strategies[0]
+        metrics = {"solved": int(portfolio.matrix.solved[0].sum())}
+    (folder / STRATEGY).write_text(str(strategy))
+    return strategy, metrics
 
 
 def synthesize(run: SynthesisRun, folder: Path, env=None, *, from_library=None, stop_after=None):
+    start = perf_counter()
     exp = run.experiment
-    source = Path(from_library) if from_library is not None else folder / "strategy_library.jsonl"
-    if from_library is None:
-        library = discover(run, folder, env or load_env_config())
-    else:
+    reused = from_library is not None
+    source = Path(from_library) if reused else folder / LIBRARY
+    if reused:
         library = StrategyLibrary.load(source, logic=exp.logic, timeout=exp.timeout,
                                        train_dir=exp.train_dir)
-        log.info("Reusing %d strategies from %s", len(library.results), from_library)
-    if stop_after == "discovery":
-        return library
-    portfolio = prepare_portfolio(library, exp.portfolio, folder, source)
-    if stop_after == "portfolio":
-        return portfolio
-    return fit_strategy(portfolio, exp.stage2, folder, value_type=exp.value_type)
+        log.info("Reusing %d strategies from %s", len(library.results), source)
+    else:
+        env = env or load_env_config()
+        library = discover(run, folder, env)
+
+    elapsed = perf_counter() - start
+    summary = discovery_summary(library, reused, elapsed)
+    if reused:
+        summary["library_load_seconds"] = elapsed
+    save_settings(folder, exp, library, env, from_library, stop_after)
+    result = library
+    if stop_after != "discovery":
+        portfolio = prepare_portfolio(library, exp.portfolio, folder, source)
+        result = portfolio
+        summary["portfolio_size"] = len(portfolio.strategies)
+        if stop_after != "portfolio":
+            stage_start = perf_counter()
+            result, metrics = fit_strategy(portfolio, exp.stage2, folder, value_type=exp.value_type)
+            summary["stage2"] = {
+                "algorithm": exp.stage2.algorithm,
+                **metrics,
+                "elapsed_seconds": perf_counter() - stage_start,
+            }
+    summary["total_elapsed_seconds"] = perf_counter() - start
+    write_json(folder / "summary.json", summary)
+    return result
 
 
 def main():
@@ -96,7 +112,7 @@ def main():
         "--output", type=Path, metavar="FILE",
         help="Also save the final Z3 strategy to FILE (branched-mcts or single)",
     )
-    parser.add_argument("--from-library", type=Path, help="Reuse a saved strategy_library.jsonl")
+    parser.add_argument("--from-library", type=Path, help="Reuse a saved discovery/library.jsonl")
     parser.add_argument("--stop-after", choices=("discovery", "portfolio"))
     parser.add_argument("--stage2", choices=("branched-mcts", "ml-selector", "single"))
     parser.add_argument(
@@ -161,15 +177,14 @@ def main():
         if run.experiment.parent_log_dir
         else "experiments/synthesis"
     )
-    log_folder = parent_dir / f"out-{datetime.datetime.now():%Y-%m-%d_%H-%M-%S-%f}"
-    log_folder.mkdir(parents=True)
+    log_folder = create_run_dir(parent_dir)
     log.info("Output directory: %s", log_folder)
     synthesize(run, log_folder, from_library=args.from_library, stop_after=args.stop_after)
     if args.output:
         # Publish only the completed file, even if another process is reading it.
         with TemporaryDirectory(dir=args.output.parent) as temp:
             staged = Path(temp) / "strategy.txt"
-            copyfile(log_folder / "synthesized_strategy.txt", staged)
+            copyfile(log_folder / STRATEGY, staged)
             staged.replace(args.output)
         log.info("Saved strategy to %s", args.output)
 
