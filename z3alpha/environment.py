@@ -16,10 +16,13 @@ class LinearStrategyGame:
         timeout,
         batch_size,
         z3path,
+        database,
+        reward_type,
         logic_config=None,
         params_for: Callable[[Any], dict | None] = _no_params,
     ):
-        self.benchmarks = training_lst
+        self.database = database
+        self.reward = reward_dispatcher(timeout)[reward_type]
         self.strat_ast = LinearStrategyTree(
             logic,
             timeout,
@@ -49,20 +52,8 @@ class LinearStrategyGame:
     def step_with_params(self, action, params):
         self.strat_ast.apply_rule(action, params)
 
-    # every entry in the resLst is (solved, time, res)
-    def get_s1_res_list(self, database):
+    def evaluate(self) -> float:
         strategy = self.strat_ast.strategy()
-        if strategy in database:  # does not account for nondeterministism now
-            return database[strategy]
-        res_list = self.simulator.evaluate(strategy)
-        database[strategy] = res_list
-        return res_list
-
-    # return a total reward of [0,1] according to the reward type
-    def get_value(self, database: dict, reward_type: str) -> float:
-        assert self.is_terminal()
-        res_lst = self.get_s1_res_list(database)
-        reward_fn_by_type = reward_dispatcher(self.timeout)
-        if reward_type not in reward_fn_by_type:
-            raise Exception(f"Unknown value type {reward_type}")
-        return reward_fn_by_type[reward_type](res_lst)
+        if strategy not in self.database:
+            self.database[strategy] = self.simulator.evaluate(strategy)
+        return self.reward(self.database[strategy])

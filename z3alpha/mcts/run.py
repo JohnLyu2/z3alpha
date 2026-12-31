@@ -8,7 +8,7 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 from random import Random
-from typing import Any, ClassVar
+from typing import Any, Protocol
 
 from z3alpha.config.logging import attach_file_logger
 from z3alpha.mcts.llm_prior import LLMPriorConfig
@@ -56,58 +56,29 @@ class MctsConfig:
                 raise ValueError("Layered UCT requires parameter selection")
 
 
+class SearchEnvironment(Protocol):
+    def is_terminal(self) -> bool: ...
+    def legal_actions(self, rollout: bool = False) -> list: ...
+    def step(self, action: Any) -> None: ...
+    def evaluate(self) -> float: ...
+
+
 class BaseMCTSRun:
-    """Abstract MCTS run.
+    """Tree policy and simulation loop, independent of solver and grammar."""
 
-    Subclasses implement :meth:`_init_stage_state` (any stage-specific state),
-    :meth:`_create_env` (build the per-simulation game env), and may override
-    :meth:`params_for` to inject a tactic-parameter heuristic.
-    """
-
-    stage: int
-    #: If set, trace file name under ``log_folder`` instead of ``stage{N}_mcts_trace.log``.
-    TRACE_LOG_FILENAME: ClassVar[str | None] = None
-
-    def __init__(
-        self,
-        config: MctsConfig,
-        bench_lst,
-        logic,
-        z3path,
-        value_type,
-        log_folder,
-        batch_size: int = 1,
-    ) -> None:
-        self.z3path = z3path
-        self.config = config
-        self.rng = Random(config.random_seed)
-        self.num_simulations = config.sim_num
-        self.use_uct = self.stage == 1 and config.search_mode == "layered-uct"
-        self.is_mean = config.is_mean
-        self.c_uct = config.c_uct
-        self.training_list = bench_lst
-        self.logic = logic
-        self.timeout = config.timeout
-        self.value_type = value_type
-        self.batch_size = batch_size
-        self.log_folder = Path(log_folder)
-        self._init_stage_state()
-
-        trace_path = (
-            self.log_folder / self.TRACE_LOG_FILENAME
-            if self.TRACE_LOG_FILENAME
-            else self.log_folder / f"stage{self.stage}_mcts_trace.log"
-        )
-        self.trace_log = attach_file_logger(f"z3alpha.s{self.stage}mcts", trace_path)
-
+    def __init__(self, *, simulations, seed, c_uct, use_uct, is_mean, trace_path):
+        self.rng = Random(seed)
+        self.num_simulations = simulations
+        self.use_uct = use_uct
+        self.is_mean = is_mean
+        self.c_uct = c_uct
+        self.log_folder = Path(trace_path).parent
+        self.trace_log = attach_file_logger(f"{type(self).__module__}.trace", trace_path)
         self.root = MCTSNode()
         self.top_strategies: list[Any] = [None, None, None]
         self.top_rewards: list[float] = [-1, -1, -1]
 
-    def _init_stage_state(self) -> None:
-        raise NotImplementedError
-
-    def _create_env(self):
+    def _create_env(self) -> SearchEnvironment:
         raise NotImplementedError
 
     def _after_simulation(self) -> None:
@@ -116,12 +87,8 @@ class BaseMCTSRun:
     def _per_simulation_log(self, sim_index: int) -> None:
         """Hook for subclass-specific logging at the start of each simulation."""
 
-    def params_for(self, action):
-        """Placeholder param heuristic. Override to set tactic params; default = no using-params."""
-        return None
-
-    def _backup_params(self, value: float) -> None:
-        """Hook called after each simulation's reward is known; override to back up param-selector state."""
+    def _after_backup(self, value: float) -> None:
+        """Optional policy-specific update after tree backup."""
 
     def _priors_for(self, actions: list) -> dict[Any, float] | None:
         """Return mapping action -> prior P for expansion; ``None`` means uniform (1.0 per child)."""
@@ -277,21 +244,22 @@ class BaseMCTSRun:
         selected_node, search_path = self._select()
         self.trace_log.info(f"Selected Node: {self._trace_format_node(selected_node)}")
         self.trace_log.info("Selected Strategy ParseTree: " + str(self.env))
-        if self.env.is_terminal():
+        expanded = not self.env.is_terminal()
+        if not expanded:
             self.trace_log.info("Terminal Strategy: no rollout")
-            value = self.env.get_value(self.res_database, self.value_type)
         else:
             actions = sorted(self.env.legal_actions(), key=str)
             priors = self._priors_for(actions)
             self._expand_node(selected_node, actions, priors)
             self._rollout()
             self.trace_log.info(f"Rollout Strategy: {self.env}")
-            value = self.env.get_value(self.res_database, self.value_type)
+        value = self.env.evaluate()
+        if expanded:
             self._seed_expanded_children(selected_node, value)
         self._update_top_strategies(value, str(self.env))
         self.trace_log.info(f"Final Return: {value}\n")
         self._backup(search_path, value)
-        self._backup_params(value)
+        self._after_backup(value)
 
     def _update_top_strategies(self, value: float, strategy: str) -> None:
         for i in range(3):
@@ -313,9 +281,6 @@ class BaseMCTSRun:
             self.trace_log.info(f"Simulation {i} starts")
             self._one_simulation()
             self._after_simulation()
-
-    def get_res_dict(self) -> dict:
-        return self.res_database
 
     def get_best_strat(self):
         return self.top_strategies[0]

@@ -134,8 +134,8 @@ def test_cli_replay_all_modes_without_discovery_or_solver(tmp_path, monkeypatch)
         assert (folder / "portfolio.json").read_bytes() == (selected / "portfolio.json").read_bytes()
         assert not (folder / "linear_strategy_mcts.log").exists()
     stage2, = seen
-    assert (stage2.random_seed, stage2.c_uct, stage2.sim_num) == (42, .2, 4)
-    assert stage2.llm_prior is stage2.param_selector is None
+    assert (stage2.random_seed, stage2.c_uct, stage2.simulations) == (42, .2, 4)
+    assert stage2.algorithm == "branched-mcts"
 
 
 def test_matrix_preserves_strategy_and_benchmark_alignment():

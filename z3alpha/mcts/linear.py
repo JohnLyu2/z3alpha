@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+from pathlib import Path
 import logging
 from dataclasses import replace
 from typing import Any
@@ -18,7 +19,6 @@ logger = logging.getLogger(__name__)
 
 
 class LinearStrategySearchRun(BaseMCTSRun):
-    stage = 1
     TRACE_LOG_FILENAME = "linear_strategy_mcts.log"
 
     def __init__(
@@ -32,18 +32,19 @@ class LinearStrategySearchRun(BaseMCTSRun):
         batch_size: int = 1,
         logic_config=None,
     ) -> None:
+        self.config = config
+        self.training_list = bench_lst
+        self.logic = logic
+        self.timeout = config.timeout
         self.logic_config = logic_config
+        self.z3path = z3path
+        self.batch_size = batch_size
+        self.value_type = value_type
         super().__init__(
-            config,
-            bench_lst,
-            logic,
-            z3path,
-            value_type,
-            log_folder,
-            batch_size=batch_size,
+            simulations=config.sim_num, seed=config.random_seed, c_uct=config.c_uct,
+            use_uct=config.search_mode == "layered-uct", is_mean=config.is_mean,
+            trace_path=Path(log_folder) / self.TRACE_LOG_FILENAME,
         )
-
-    def _init_stage_state(self) -> None:
         self.res_database: dict = {}
         self._strat_first_sim: dict[LinearStrategy, int] = {}
         self._summary_csv_path = self.log_folder / "linear_strategy_summary.csv"
@@ -95,7 +96,7 @@ class LinearStrategySearchRun(BaseMCTSRun):
         )
         return selected
 
-    def _backup_params(self, value: float) -> None:
+    def _after_backup(self, value: float) -> None:
         if self._param_selector is not None:
             self._param_selector.backup_episode(value)
 
@@ -120,6 +121,7 @@ class LinearStrategySearchRun(BaseMCTSRun):
             self.logic,
             self.timeout,
             self.batch_size,
+            database=self.res_database, reward_type=self.value_type,
             z3path=self.z3path,
             logic_config=self.logic_config,
             params_for=self.params_for,

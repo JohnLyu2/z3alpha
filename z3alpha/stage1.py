@@ -37,6 +37,6 @@ def discover(run: SynthesisRun, folder: Path, env: EnvConfig) -> StrategyLibrary
     search = LinearStrategySearchRun(run.mcts, paths, exp.logic, binary, exp.value_type,
                                      folder, batch_size=env.workers, logic_config=menu)
     search.start()
-    library = StrategyLibrary(exp.logic, exp.timeout, paths, search.get_res_dict(), provenance)
+    library = StrategyLibrary(exp.logic, exp.timeout, paths, search.res_database, provenance)
     library.save(folder / "strategy_library.jsonl", exp.train_dir)
     return library
