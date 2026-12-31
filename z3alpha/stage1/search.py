@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 import csv
-from pathlib import Path
 import logging
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
+from z3alpha.config import MctsConfig
+from z3alpha.mcts import BaseMCTSRun
+from z3alpha.stage1.environment import LinearStrategyGame
+from z3alpha.stage1.llm_prior import LLMPriorScorer
+from z3alpha.stage1.param_selection import MabParamSelector, ParamSelector, ParamSelectionConfig, UctParamSelector
 from z3alpha.strategy import LinearStrategy
-from z3alpha.environment import LinearStrategyGame
-from z3alpha.mcts.llm_prior import LLMPriorScorer
-from z3alpha.mcts.param_selection import MabParamSelector, ParamSelector, ParamSelectionConfig, UctParamSelector
-from z3alpha.mcts.run import BaseMCTSRun, MctsConfig
 from z3alpha.utils import mean_par_n, solved_num
 
 logger = logging.getLogger(__name__)

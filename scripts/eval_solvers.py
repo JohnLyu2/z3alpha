@@ -11,7 +11,7 @@ from tempfile import mkdtemp
 
 from z3alpha.config import setup_logging
 from z3alpha.config.env import check_z3_version, load_env_config
-from z3alpha.evaluator import SolverEvaluator
+from z3alpha.evaluation.solver import SolverEvaluator
 from z3alpha.utils import create_benchmark_list, mean_par_n, solved_num
 
 log = logging.getLogger(__name__)

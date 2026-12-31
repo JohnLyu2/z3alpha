@@ -7,9 +7,9 @@ import json
 import math
 from pathlib import Path
 
-from z3alpha.performance import PerformanceMatrix
+from z3alpha.evaluation.performance import PerformanceMatrix
 from z3alpha.strategy import LinearStrategy
-from z3alpha.measurement_cache import file_digest
+from z3alpha.evaluation.cache import file_digest
 from z3alpha.utils import create_benchmark_list
 
 Result = tuple[bool, float, str]

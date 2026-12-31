@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from z3alpha.strategy import LinearStrategy, Tactic
-from z3alpha.ast_nodes import ASTNode, StrategyTree, TacticNode
+from z3alpha.strategy.ast import ASTNode, StrategyTree, TacticNode
 
 
 class LinearDecision(ASTNode):

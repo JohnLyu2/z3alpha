@@ -8,9 +8,9 @@ import subprocess
 
 from z3alpha.config import SynthesisRun
 from z3alpha.config.env import EnvConfig, check_z3_version
-from z3alpha.mcts import LinearStrategySearchRun
-from z3alpha.measurement_cache import file_digest
-from z3alpha.strategy_library import StrategyLibrary
+from z3alpha.evaluation.cache import file_digest
+from z3alpha.stage1.search import LinearStrategySearchRun
+from z3alpha.strategy.library import StrategyLibrary
 from z3alpha.tactics.logic_config import load_logic_config
 from z3alpha.utils import create_benchmark_list
 

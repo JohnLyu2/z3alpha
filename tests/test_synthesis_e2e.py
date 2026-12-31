@@ -14,7 +14,7 @@ import pytest
 
 from z3alpha.config import SynthesisRun, parse_experiment_config, resolve_mcts_config
 from z3alpha.config.env import EnvConfig
-from z3alpha.evaluator import SolverEvaluator
+from z3alpha.evaluation.solver import SolverEvaluator
 from z3alpha.synthesize import synthesize
 
 _Z3_PATH = shutil.which("z3")

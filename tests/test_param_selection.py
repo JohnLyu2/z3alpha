@@ -1,4 +1,4 @@
-"""Tests for z3alpha.mcts.param_selection: MabParamSelector and LinearStrategySearchRun.params_for."""
+"""Tests for z3alpha.stage1.param_selection: MabParamSelector and LinearStrategySearchRun.params_for."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from unittest.mock import patch
 import pytest
 
 from z3alpha.config import MctsConfig
-from z3alpha.mcts.linear import LinearStrategySearchRun
-from z3alpha.mcts.param_selection import (
+from z3alpha.stage1.search import LinearStrategySearchRun
+from z3alpha.stage1.param_selection import (
     DEFAULT_PARAM_C_UCB,
     MabParamSelector,
     ParamSelectionConfig,
@@ -156,7 +156,7 @@ def _make_linear_run(tmp_path, logic_config, mcts=None):
         )
     log_dir = tmp_path / "run"
     log_dir.mkdir(exist_ok=True)
-    with patch("z3alpha.environment.SolverEvaluator"):
+    with patch("z3alpha.stage1.environment.SolverEvaluator"):
         run = LinearStrategySearchRun(
             mcts, ["dummy.smt2"], "QF_NIA", "z3", "par10", log_dir,
             batch_size=1, logic_config=logic_config,
@@ -253,7 +253,7 @@ def test_param_selector_produces_using_params_in_strategy(tmp_path):
     )
     log_dir = tmp_path / "run"
     log_dir.mkdir()
-    with patch("z3alpha.environment.SolverEvaluator") as mock_ev:
+    with patch("z3alpha.stage1.environment.SolverEvaluator") as mock_ev:
         mock_ev.return_value.evaluate.return_value = [(True, 0.01, "sat")]
         run = FixedParamLinearRun(
             mcts, [str(benches[0])], "QF_NIA", "z3", "par10", log_dir,

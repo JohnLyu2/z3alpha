@@ -1,9 +1,9 @@
-"""Unit tests for z3alpha.evaluator (SolverRunner execute() and output parsing)."""
+"""Unit tests for z3alpha.evaluation.solver (SolverRunner execute() and output parsing)."""
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from z3alpha.evaluator import SolverRunner
+from z3alpha.evaluation.solver import SolverRunner
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SAMPLE_SMT = str(_PROJECT_ROOT / "examples" / "quickstart" / "benchmarks" / "QF_NIA" / "term-unsat-01.smt2")
@@ -14,7 +14,7 @@ def _execute_with_mock(runner: SolverRunner, communicate_return: tuple[bytes, by
     mock_process = MagicMock()
     mock_process.communicate = MagicMock(return_value=communicate_return)
 
-    with patch("z3alpha.evaluator.subprocess.Popen", return_value=mock_process):
+    with patch("z3alpha.evaluation.solver.subprocess.Popen", return_value=mock_process):
         return runner.execute()
 
 

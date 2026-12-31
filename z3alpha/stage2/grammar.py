@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from z3alpha.config import Stage2Config
-from z3alpha.ast_nodes import ASTNode, StrategyTree, TacticNode
+from z3alpha.strategy.ast import ASTNode, StrategyTree, TacticNode
 from z3alpha.strategy import LinearStrategy, Tactic
 
 # try-for in SMT-LIB2 uses milliseconds; internal timeouts are in seconds

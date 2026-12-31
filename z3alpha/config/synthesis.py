@@ -6,12 +6,43 @@ from dataclasses import dataclass, fields
 import math
 from typing import Any, Protocol, runtime_checkable
 
-from z3alpha.mcts.llm_prior import LLMPriorConfig
-from z3alpha.mcts.param_selection import DEFAULT_PARAM_C_UCB, ParamSelectionConfig
-from z3alpha.mcts.run import DEFAULT_IS_MEAN, MctsConfig
+from z3alpha.stage1.llm_prior import LLMPriorConfig
+from z3alpha.stage1.param_selection import DEFAULT_PARAM_C_UCB, ParamSelectionConfig
 
 DEFAULT_C_UCT = 0.5
 DEFAULT_RANDOM_SEED = 0
+DEFAULT_IS_MEAN = False
+
+
+@dataclass(frozen=True)
+class MctsConfig:
+    """Resolved stage-one search settings.
+
+    ``is_mean`` toggles between max-based and mean-based value-estimate
+    updates; default ``False`` (max) keeps the prior behavior. Flip to
+    ``True`` to use running-mean estimates instead of running-max.
+
+    ``llm_prior`` is optional; when set and enabled, stage-1 MCTS uses LLM
+    scores as PUCT priors (see :class:`z3alpha.stage1.llm_prior.LLMPriorConfig`).
+    """
+
+    sim_num: int
+    timeout: int
+    c_uct: float
+    random_seed: int
+    is_mean: bool = DEFAULT_IS_MEAN
+    llm_prior: LLMPriorConfig | None = None
+    param_selector: ParamSelectionConfig | None = None
+    search_mode: str = "layered-uct"
+
+    def __post_init__(self):
+        if self.search_mode not in {"layered-uct", "layered-puct"}:
+            raise ValueError("Unknown stage-one search mode")
+        if self.search_mode == "layered-uct":
+            if self.is_mean or (self.llm_prior and self.llm_prior.enabled):
+                raise ValueError("Layered UCT requires maximum backup and no priors")
+            if self.param_selector is not None and not self.param_selector.enabled:
+                raise ValueError("Layered UCT requires parameter selection")
 
 
 @dataclass(frozen=True)

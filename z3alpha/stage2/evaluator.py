@@ -2,9 +2,9 @@
 
 import numpy as np
 
-from z3alpha.ast_nodes import TacticNode
-from z3alpha.performance import PerformanceMatrix
-from z3alpha.stage2.strategy_tree import BranchedStrategyTree, OrElseNode, PredicateNode
+from z3alpha.strategy.ast import TacticNode
+from z3alpha.evaluation.performance import PerformanceMatrix
+from z3alpha.stage2.grammar import BranchedStrategyTree, OrElseNode, PredicateNode
 
 
 class CachedEvaluator:

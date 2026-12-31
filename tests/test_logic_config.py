@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from z3alpha.evaluator import SolverRunner
-from z3alpha.strategy_tree import LinearStrategyTree
+from z3alpha.evaluation.solver import SolverRunner
+from z3alpha.stage1.grammar import LinearStrategyTree
 from z3alpha.tactics.logic_config import load_logic_config
 
 _Z3_PATH = shutil.which("z3")
@@ -167,8 +167,8 @@ def test_json_roles_override_catalog_roles(tmp_path):
 
 @pytest.mark.skipif(_Z3_PATH is None, reason="z3 binary not found on PATH")
 def test_search_runs_z3_tactic_added_only_in_json(tmp_path):
-    from z3alpha.mcts.linear import LinearStrategySearchRun
-    from z3alpha.mcts.run import MctsConfig
+    from z3alpha.stage1.search import LinearStrategySearchRun
+    from z3alpha.config import MctsConfig
 
     _write_config(str(tmp_path), "QF_BV", {"qffd": {"solver": True}})
     bench = tmp_path / "example.smt2"

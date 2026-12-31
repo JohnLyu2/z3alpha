@@ -4,15 +4,16 @@ from unittest.mock import patch
 
 import pytest
 
-from z3alpha.mcts import LinearStrategySearchRun, MctsConfig
-from z3alpha.mcts.param_selection import ParamSelectionConfig, UctParamSelector
+from z3alpha.config import MctsConfig
+from z3alpha.stage1.search import LinearStrategySearchRun
+from z3alpha.stage1.param_selection import ParamSelectionConfig, UctParamSelector
 
 
 def test_uct_zero_seed_and_traversal_only_tuning(tmp_path):
     config = MctsConfig(4, 10, .5, 0)
     menu = {"solver_tactics": ["smt", "qfbv"], "preprocess_tactics": [],
             "params": {"smt": {"random_seed": {"values": [42, 0], "default": 0}}}}
-    with patch("z3alpha.environment.SolverEvaluator") as evaluator:
+    with patch("z3alpha.stage1.environment.SolverEvaluator") as evaluator:
         evaluator.return_value.evaluate.return_value = [(True, .1, "sat")]
         search = LinearStrategySearchRun(config, ["test"], "QF_BV", "z3", "par10",
                                         tmp_path, logic_config=menu)
@@ -50,7 +51,7 @@ def test_puct_retains_rollout_parameter_selection_and_value_seeding(tmp_path):
     config = MctsConfig(1, 10, .5, 0, search_mode="layered-puct", param_selector=ParamSelectionConfig())
     menu = {"solver_tactics": ["smt"], "preprocess_tactics": [],
             "params": {"smt": {"random_seed": {"values": [42], "default": 0}}}}
-    with patch("z3alpha.environment.SolverEvaluator") as evaluator:
+    with patch("z3alpha.stage1.environment.SolverEvaluator") as evaluator:
         evaluator.return_value.evaluate.return_value = [(True, .1, "sat")]
         search = LinearStrategySearchRun(config, ["test"], "QF_BV", "z3", "par10", tmp_path,
                                         logic_config=menu)

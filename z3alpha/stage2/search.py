@@ -10,8 +10,8 @@ from z3alpha.config import Stage2Config
 from z3alpha.mcts import BaseMCTSRun
 from z3alpha.stage2.evaluator import CachedEvaluator
 from z3alpha.stage2.probes import extract_probes
-from z3alpha.stage2.strategy_tree import BranchedStrategyTree, Prefix, Stage2Action, Stage2Context
-from z3alpha.strategy_portfolio import Portfolio
+from z3alpha.stage2.grammar import BranchedStrategyTree, Prefix, Stage2Action, Stage2Context
+from z3alpha.strategy.portfolio import Portfolio
 from z3alpha.utils import reward_dispatcher
 
 log = logging.getLogger(__name__)

@@ -4,7 +4,7 @@ import logging
 import concurrent.futures
 from contextlib import closing, nullcontext
 
-from z3alpha.measurement_cache import benchmark_key, measurement_key_prefix, open_measurement_cache
+from z3alpha.evaluation.cache import benchmark_key, measurement_key_prefix, open_measurement_cache
 
 logger = logging.getLogger(__name__)
 

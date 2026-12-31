@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from z3alpha.evaluator import SolverEvaluator
+from z3alpha.evaluation.solver import SolverEvaluator
 
 
 @pytest.fixture

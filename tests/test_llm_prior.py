@@ -8,8 +8,8 @@ from unittest.mock import patch
 import pytest
 
 from z3alpha.config import MctsConfig, parse_experiment_config, resolve_mcts_config
-from z3alpha.mcts.linear import LinearStrategySearchRun
-from z3alpha.mcts.llm_prior import (
+from z3alpha.stage1.search import LinearStrategySearchRun
+from z3alpha.stage1.llm_prior import (
     LLMPriorConfig,
     LLMPriorScorer,
     TacticPriorScores,
@@ -137,7 +137,7 @@ def test_llm_prior_scorer_writes_qa_log(monkeypatch, tmp_path):
         def __init__(self, **kwargs):
             self.responses = _Responses()
 
-    monkeypatch.setattr("z3alpha.mcts.llm_prior.OpenAI", _Client)
+    monkeypatch.setattr("z3alpha.stage1.llm_prior.OpenAI", _Client)
     scorer = LLMPriorScorer(cfg)
     out = scorer.score("QF_NIA", "(then simplify)", ["smt", "qfnra-nlsat"], sim_id=7)
     assert out == {"smt": pytest.approx(0.4), "qfnra-nlsat": pytest.approx(0.6)}
@@ -173,7 +173,7 @@ def test_expand_sets_child_priors_e2e(tmp_path, monkeypatch):
         llm_prior=None,
     )
 
-    with patch("z3alpha.environment.SolverEvaluator") as mock_ev:
+    with patch("z3alpha.stage1.environment.SolverEvaluator") as mock_ev:
         mock_ev.return_value.evaluate.return_value = [(True, 0.01, "sat")]
         run = FixedPriorLinearRun(
             mcts,

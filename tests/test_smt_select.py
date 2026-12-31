@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 import numpy as np
-from z3alpha.performance import PerformanceMatrix
+from z3alpha.evaluation.performance import PerformanceMatrix
 from z3alpha.strategy import Tactic, LinearStrategy
 
 from z3alpha.smt_select.features import extract_features

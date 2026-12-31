@@ -1,59 +1,19 @@
-"""Shared MCTS engine: ``MctsConfig``, ``BaseMCTSRun`` (UCT and PUCT selection)."""
+"""Shared MCTS simulation loop with UCT and PUCT selection."""
 
 from __future__ import annotations
 
 import copy
 import logging
 import math
-from dataclasses import dataclass
 from pathlib import Path
 from random import Random
 from typing import Any, Protocol
 
 from z3alpha.logging_setup import attach_file_logger
-from z3alpha.mcts.llm_prior import LLMPriorConfig
 from z3alpha.mcts.node import MCTSNode
 from z3alpha.mcts.sampling import random_argmax
-from z3alpha.mcts.param_selection import ParamSelectionConfig
 
 logger = logging.getLogger(__name__)
-
-
-# Default for ``MctsConfig.is_mean``. ``False`` (running max) preserves
-# the historical behavior; flipping to ``True`` switches to running mean
-# value-estimate updates in :meth:`BaseMCTSRun._backup`.
-DEFAULT_IS_MEAN = False
-
-
-@dataclass(frozen=True)
-class MctsConfig:
-    """All MCTS knobs for one run.
-
-    ``is_mean`` toggles between max-based and mean-based value-estimate
-    updates; default ``False`` (max) keeps the prior behavior. Flip to
-    ``True`` to use running-mean estimates instead of running-max.
-
-    ``llm_prior`` is optional; when set and enabled, stage-1 MCTS uses LLM
-    scores as PUCT priors (see :class:`z3alpha.mcts.llm_prior.LLMPriorConfig`).
-    """
-
-    sim_num: int
-    timeout: int
-    c_uct: float
-    random_seed: int
-    is_mean: bool = DEFAULT_IS_MEAN
-    llm_prior: LLMPriorConfig | None = None
-    param_selector: ParamSelectionConfig | None = None
-    search_mode: str = "layered-uct"
-
-    def __post_init__(self):
-        if self.search_mode not in {"layered-uct", "layered-puct"}:
-            raise ValueError("Unknown stage-one search mode")
-        if self.search_mode == "layered-uct":
-            if self.is_mean or (self.llm_prior and self.llm_prior.enabled):
-                raise ValueError("Layered UCT requires maximum backup and no priors")
-            if self.param_selector is not None and not self.param_selector.enabled:
-                raise ValueError("Layered UCT requires parameter selection")
 
 
 class SearchEnvironment(Protocol):

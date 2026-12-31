@@ -5,8 +5,8 @@ from math import fsum
 
 from z3alpha.config.synthesis import PortfolioConfig
 from z3alpha.strategy import LinearStrategy
-from z3alpha.strategy_library import StrategyLibrary
-from z3alpha.performance import PerformanceMatrix
+from z3alpha.strategy.library import StrategyLibrary
+from z3alpha.evaluation.performance import PerformanceMatrix
 
 
 @dataclass(frozen=True)

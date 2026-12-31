@@ -7,8 +7,8 @@ import pytest
 
 from z3alpha.config import PortfolioConfig, parse_experiment_config
 from z3alpha.strategy import LinearStrategy, Tactic
-from z3alpha.strategy_library import StrategyLibrary
-from z3alpha.strategy_portfolio import select_portfolio
+from z3alpha.strategy.library import StrategyLibrary
+from z3alpha.strategy.portfolio import select_portfolio
 from z3alpha.synthesize import main
 
 def linear(name):
@@ -88,7 +88,7 @@ def test_invalid_sections():
 @pytest.mark.skipif(not shutil.which("z3"), reason="requires a Z3 binary for discovery")
 def test_cli_replay_all_modes_without_discovery_or_solver(tmp_path, monkeypatch):
     from z3alpha.config.env import EnvConfig
-    from z3alpha.stage2.search_runtime import Stage2MCTSRun
+    from z3alpha.stage2.search import Stage2MCTSRun
 
     source = Path(__file__).resolve().parents[1] / "examples/quickstart/benchmarks/QF_NIA"
     raw = dict(logic="QF_NIA", train_dir=str(source), timeout=2,
@@ -114,7 +114,7 @@ def test_cli_replay_all_modes_without_discovery_or_solver(tmp_path, monkeypatch)
     raw["z3path"] = "/missing/z3"
     replay = ("--from-library", str(library))
     with patch("z3alpha.synthesize.discover", side_effect=AssertionError), \
-            patch("z3alpha.evaluator.SolverEvaluator.evaluate", side_effect=AssertionError):
+            patch("z3alpha.evaluation.solver.SolverEvaluator.evaluate", side_effect=AssertionError):
         selected = invoke("portfolio", *replay, "--stop-after", "portfolio")
         assert not (selected / "stage2.json").exists()
         single = invoke("single", *replay, "--stage2", "single")

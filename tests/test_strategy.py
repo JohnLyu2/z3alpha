@@ -2,7 +2,7 @@ import pytest
 
 from z3alpha.config import Stage2Config
 from z3alpha.strategy import LinearStrategy, Tactic
-from z3alpha.stage2.strategy_tree import BranchedStrategyTree, Prefix, Stage2Action, Stage2Context
+from z3alpha.stage2.grammar import BranchedStrategyTree, Prefix, Stage2Action, Stage2Context
 
 
 def test_identity_and_structured_round_trip():

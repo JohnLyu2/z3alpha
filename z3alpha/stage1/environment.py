@@ -1,6 +1,6 @@
 from typing import Any, Callable
-from z3alpha.strategy_tree import LinearStrategyTree
-from z3alpha.evaluator import SolverEvaluator
+from z3alpha.stage1.grammar import LinearStrategyTree
+from z3alpha.evaluation.solver import SolverEvaluator
 from z3alpha.utils import reward_dispatcher
 
 

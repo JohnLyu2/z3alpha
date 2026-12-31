@@ -14,7 +14,7 @@ import logging
 from typing import Optional
 
 import numpy as np
-from z3alpha.performance import PerformanceMatrix
+from z3alpha.evaluation.performance import PerformanceMatrix
 from sklearn.dummy import DummyClassifier
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC

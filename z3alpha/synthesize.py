@@ -15,12 +15,12 @@ from z3alpha.config import (
     setup_logging,
 )
 from z3alpha.config.env import load_env_config
-from z3alpha.measurement_cache import file_digest
-from z3alpha.stage1 import discover
+from z3alpha.evaluation.cache import file_digest
+from z3alpha.stage1.discovery import discover
 from z3alpha.smt_select import train_pwc_selector
-from z3alpha.stage2.search_runtime import run_branched_synthesis
-from z3alpha.strategy_library import StrategyLibrary
-from z3alpha.strategy_portfolio import Portfolio, select_portfolio
+from z3alpha.stage2.search import run_branched_synthesis
+from z3alpha.strategy.library import StrategyLibrary
+from z3alpha.strategy.portfolio import Portfolio, select_portfolio
 
 log = logging.getLogger(__name__)
 

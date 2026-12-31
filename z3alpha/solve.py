@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Optional
 
 from z3alpha.strategy import LinearStrategy
-from z3alpha.evaluator import SolverRunner
+from z3alpha.evaluation.solver import SolverRunner
 from z3alpha.smt_select import PairwiseSelector
 
 

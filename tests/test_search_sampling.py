@@ -3,9 +3,9 @@ import json
 import random
 from unittest.mock import patch
 
-from z3alpha.mcts.linear import LinearStrategySearchRun
-from z3alpha.mcts.param_selection import ParamSelectionConfig
-from z3alpha.mcts.run import MctsConfig
+from z3alpha.stage1.search import LinearStrategySearchRun
+from z3alpha.stage1.param_selection import ParamSelectionConfig
+from z3alpha.config import MctsConfig
 from z3alpha.mcts.sampling import random_argmax
 from z3alpha.tactics.logic_config import load_logic_config
 
@@ -36,7 +36,7 @@ def test_search_replays_reordered_json(tmp_path):
         (tmp_path / "QF_BV.json").write_text(json.dumps(tactics))
         menu = load_logic_config("QF_BV", str(tmp_path))
         cfg = MctsConfig(50, 1, .5, seed, param_selector=ParamSelectionConfig())
-        with patch("z3alpha.environment.SolverEvaluator") as evaluator:
+        with patch("z3alpha.stage1.environment.SolverEvaluator") as evaluator:
             evaluator.return_value.evaluate.return_value = [(True, .01, "sat")]
             search = LinearStrategySearchRun(cfg, ["fixture"], "QF_BV", "z3", "par10",
                                              tmp_path, logic_config=menu)

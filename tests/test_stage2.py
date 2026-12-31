@@ -4,10 +4,10 @@ import numpy as np
 import pytest
 
 from z3alpha.config import Stage2Config
-from z3alpha.performance import PerformanceMatrix
+from z3alpha.evaluation.performance import PerformanceMatrix
 from z3alpha.stage2.evaluator import CachedEvaluator
 from z3alpha.stage2.probes import extract_probes
-from z3alpha.stage2.strategy_tree import BranchedStrategyTree, Prefix, Stage2Action, Stage2Context
+from z3alpha.stage2.grammar import BranchedStrategyTree, Prefix, Stage2Action, Stage2Context
 from z3alpha.strategy import LinearStrategy, Tactic
 
 A, B = Tactic("smt"), Tactic("sat")

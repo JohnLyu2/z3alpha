@@ -62,7 +62,7 @@ Top-level keys are Z3 tactic names. Linear search uses these names directly as a
 A tactic with no params at all (e.g. `"ctx-simplify": {}`) is just applied
 by name, with no `using-params` wrapper.
 
-During stage-one tree traversal, [parameter bandits](../z3alpha/mcts/param_selection.py)
+During stage-one tree traversal, [parameter bandits](../z3alpha/stage1/param_selection.py)
 choose among the configured values. Random rollouts use Z3 defaults.
 
 ## Keeping this in sync with z3
