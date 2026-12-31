@@ -73,23 +73,6 @@ def synthesize(run: SynthesisRun, folder: Path, env=None, *, from_library=None, 
     return fit_strategy(portfolio, exp.stage2, folder, value_type=exp.value_type)
 
 
-def synthesize_linear_strategies(run: SynthesisRun, log_folder: Path, env=None):
-    portfolio = synthesize(run, log_folder, env, stop_after="portfolio")
-    return portfolio.library.benchmarks, portfolio.shortlist
-
-
-def ml_synthesize(run: SynthesisRun, log_folder: Path, env=None):
-    exp = run.experiment
-    stage2 = replace(exp.stage2, algorithm="ml-selector")
-    return synthesize(replace(run, experiment=replace(exp, stage2=stage2)), log_folder, env)
-
-
-def branched_synthesize(run: SynthesisRun, log_folder: Path, env=None):
-    exp = run.experiment
-    stage2 = replace(exp.stage2, algorithm="branched-mcts")
-    return synthesize(replace(run, experiment=replace(exp, stage2=stage2)), log_folder, env)
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -110,12 +93,7 @@ def main():
     )
     parser.add_argument("--from-library", type=Path, help="Reuse a saved strategy_library.jsonl")
     parser.add_argument("--stop-after", choices=("discovery", "portfolio"))
-    outputs = parser.add_mutually_exclusive_group()
-    outputs.add_argument("--stage2", choices=("branched-mcts", "ml-selector", "single"))
-    outputs.add_argument(
-        "--ml-selector", dest="stage2", action="store_const", const="ml-selector",
-        help="Use PWC ML selector instead of the default stage-2 branched MCTS",
-    )
+    parser.add_argument("--stage2", choices=("branched-mcts", "ml-selector", "single"))
     parser.add_argument(
         "--search-mode", choices=("layered-uct", "layered-puct"),
         help="Stage-one policy (default: layered-uct, or layered-puct with --llm-prior)",

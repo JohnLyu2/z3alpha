@@ -26,19 +26,20 @@ Optional fields include `z3path`, `logic_config_dir`, `parent_log_dir` and
 
 ## Search and portfolio settings
 
-The [IJCAI configurations](../data/ijcai24/configs/synthesis/) use the original field names. The
-[smoke example](../data/smoke/configs/synthesis.json) groups settings by stage.
-Use one form per section.
+The [IJCAI configurations](../data/ijcai24/configs/synthesis/) and the
+[smoke example](../data/smoke/configs/synthesis.json) use the same three sections.
 
-| Original field | Nested field | Meaning |
-| --- | --- | --- |
-| `mcts_sims` | `stage1.simulations` | Simulations for linear strategy discovery |
-| `max_ln_strategies` | `portfolio.max_size` | Maximum number of selected strategies. Omit for no cap. |
-| `branched_sims` | `stage2.simulations` | Simulations for branched strategy synthesis |
+| Field | Meaning |
+| --- | --- |
+| `stage1.simulations` | Simulations for linear strategy discovery |
+| `portfolio.max_size` | Maximum number of selected strategies. Omit for no cap. |
+| `stage2.simulations` | Simulations for branched strategy synthesis |
 
 **Stage one** uses layered UCT to discover linear strategies. A simulation can
 revisit a previously evaluated strategy. The strategy library stores each
-distinct strategy once, in discovery order.
+distinct strategy once, in discovery order. Version 2 stores each strategy as
+an ordered JSON array of tactics with a name and a parameter map. Text files
+and CSV reports still use Z3 syntax. Replay requires a version 2 library.
 
 **Portfolio selection** greedily adds the strategy with the largest improvement
 over the current portfolio. Set `portfolio.objective` to `solved` (default) or

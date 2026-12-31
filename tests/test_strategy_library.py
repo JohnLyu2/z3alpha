@@ -69,9 +69,9 @@ def test_portable_library_validates_order_contents_and_shape(tmp_path):
     with pytest.raises(ValueError, match="Incomplete"):
         load()
     with pytest.raises(ValueError, match="matrix"):
-        StrategyLibrary("QF_BV", 5, ["a"], {"smt": []}, {})
+        StrategyLibrary("QF_BV", 5, ["a"], {linear("smt"): []}, {})
     with pytest.raises(ValueError, match="measurement"):
-        StrategyLibrary("QF_BV", 5, ["a"], {"smt": [(True, 1., "timeout")]}, {})
+        StrategyLibrary("QF_BV", 5, ["a"], {linear("smt"): [(True, 1., "timeout")]}, {})
 
 
 def test_invalid_sections():
@@ -118,7 +118,7 @@ def test_cli_replay_all_modes_without_discovery_or_solver(tmp_path, monkeypatch)
         selected = invoke("portfolio", *replay, "--stop-after", "portfolio")
         assert not (selected / "stage2.json").exists()
         single = invoke("single", *replay, "--stage2", "single")
-        ml = invoke("ml", *replay, "--ml-selector")
+        ml = invoke("ml", *replay, "--stage2", "ml-selector")
         seen = []
         start = Stage2MCTSRun.start
         def capture(run):

@@ -2,7 +2,13 @@
   "logic": "QF_NRA",
   "train_dir": "data/ijcai24/benchmarks/LassoRanker",
   "timeout": 10,
-  "mcts_sims": 800,
-  "branched_sims": 300000,
-  "max_ln_strategies": 20
+  "stage1": {
+    "simulations": 800
+  },
+  "portfolio": {
+    "max_size": 20
+  },
+  "stage2": {
+    "simulations": 300000
+  }
 }

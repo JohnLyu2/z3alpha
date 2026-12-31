@@ -32,9 +32,9 @@ def test_resolve_mcts_config_llm_prior_flags():
             "logic": "QF_NIA",
             "train_dir": "data/smoke/benchmarks",
             "timeout": 1,
-            "mcts_sims": 3,
-            "branched_sims": 1,
-            "max_ln_strategies": 1,
+            "stage1": {"simulations": 3},
+            "stage2": {"simulations": 1},
+            "portfolio": {"max_size": 1},
         }
     )
     cfg = resolve_mcts_config(Args(), experiment)

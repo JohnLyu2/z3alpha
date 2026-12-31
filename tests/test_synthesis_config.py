@@ -16,16 +16,16 @@ def _minimal_experiment():
         "logic": "QF_NIA",
         "train_dir": "data/smoke/benchmarks",
         "timeout": 1,
-        "mcts_sims": 15,
-        "branched_sims": 50,
-        "max_ln_strategies": 5,
+        "stage1": {"simulations": 15},
+        "stage2": {"simulations": 50},
+        "portfolio": {"max_size": 5},
     }
 
 
 def test_parse_experiment_config_minimal():
     e = parse_experiment_config(_minimal_experiment())
     assert e.logic == "QF_NIA"
-    assert e.mcts_sims == 15
+    assert e.stage1.simulations == 15
     assert e.value_type == "par10"
     assert e.z3path is None
 
@@ -54,7 +54,7 @@ def test_resolve_mcts_config_defaults():
     experiment = parse_experiment_config(_minimal_experiment())
     cfg = resolve_mcts_config(A(), experiment)
     assert cfg == MctsConfig(
-        sim_num=experiment.mcts_sims,
+        sim_num=experiment.stage1.simulations,
         timeout=experiment.timeout,
         c_uct=DEFAULT_C_UCT,
         random_seed=DEFAULT_RANDOM_SEED,
@@ -87,6 +87,6 @@ def test_resolve_mcts_config_cli_overrides():
     cfg = resolve_mcts_config(A(), experiment)
     assert cfg.c_uct == 0.9
     assert cfg.random_seed == 7
-    assert cfg.sim_num == experiment.mcts_sims
+    assert cfg.sim_num == experiment.stage1.simulations
     assert cfg.timeout == experiment.timeout
     assert cfg.is_mean is DEFAULT_IS_MEAN

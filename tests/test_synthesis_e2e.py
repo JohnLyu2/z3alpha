@@ -1,6 +1,6 @@
 """End-to-end tests for the z3alpha synthesis workflow.
 
-Calls synthesize_linear_strategies / ml_synthesize / branched_synthesize with a
+Calls synthesize with a
 minimal config and verifies output files are produced and the resulting strategy
 solves benchmarks.  All tests require a real z3 binary.
 """
@@ -15,7 +15,7 @@ import pytest
 from z3alpha.config import SynthesisRun, parse_experiment_config, resolve_mcts_config
 from z3alpha.config.env import EnvConfig
 from z3alpha.evaluator import SolverEvaluator
-from z3alpha.synthesize import branched_synthesize, ml_synthesize, synthesize_linear_strategies
+from z3alpha.synthesize import synthesize
 
 _Z3_PATH = shutil.which("z3")
 _REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -24,14 +24,14 @@ _SMOKE_BENCH = str(_REPO_ROOT / "data" / "smoke" / "benchmarks" / "QF_NIA")
 pytestmark = pytest.mark.skipif(_Z3_PATH is None, reason="z3 binary not on PATH")
 
 
-def _make_run(mcts_sims: int = 3, branched_sims: int = 3, max_ln_strategies: int = 1) -> SynthesisRun:
+def _make_run(mcts_sims: int = 3, branched_sims: int = 3, max_ln_strategies: int = 1, algorithm="branched-mcts") -> SynthesisRun:
     experiment = parse_experiment_config({
         "logic": "QF_NIA",
         "train_dir": _SMOKE_BENCH,
         "timeout": 2,
-        "mcts_sims": mcts_sims,
-        "branched_sims": branched_sims,
-        "max_ln_strategies": max_ln_strategies,
+        "stage1": {"simulations": mcts_sims},
+        "stage2": {"simulations": branched_sims, "algorithm": algorithm},
+        "portfolio": {"max_size": max_ln_strategies},
     })
 
     class _Args:
@@ -50,7 +50,8 @@ def _env() -> EnvConfig:
 # ---------------------------------------------------------------------------
 
 def test_linear_synthesis_output_files(tmp_path):
-    bench_lst, shortlist = synthesize_linear_strategies(_make_run(), tmp_path, env=_env())
+    portfolio = synthesize(_make_run(), tmp_path, env=_env(), stop_after="portfolio")
+    bench_lst, shortlist = portfolio.library.benchmarks, portfolio.shortlist
 
     assert bench_lst, "benchmark list is empty"
     assert shortlist, "shortlist is empty — no strategy solved any benchmark"
@@ -74,7 +75,8 @@ def test_linear_synthesis_output_files(tmp_path):
 
 
 def test_linear_synthesis_shortlist_matches_selected_file(tmp_path):
-    _, shortlist = synthesize_linear_strategies(_make_run(max_ln_strategies=2), tmp_path, env=_env())
+    portfolio = synthesize(_make_run(max_ln_strategies=2), tmp_path, env=_env(), stop_after="portfolio")
+    _, shortlist = portfolio.library.benchmarks, portfolio.shortlist
 
     strats_from_file = [
         r["strat"]
@@ -84,7 +86,8 @@ def test_linear_synthesis_shortlist_matches_selected_file(tmp_path):
 
 
 def test_linear_synthesis_shortlist_results_match_bench_count(tmp_path):
-    bench_lst, shortlist = synthesize_linear_strategies(_make_run(), tmp_path, env=_env())
+    portfolio = synthesize(_make_run(), tmp_path, env=_env(), stop_after="portfolio")
+    bench_lst, shortlist = portfolio.library.benchmarks, portfolio.shortlist
 
     for strat, results in shortlist:
         assert len(results) == len(bench_lst), (
@@ -97,7 +100,7 @@ def test_linear_synthesis_shortlist_results_match_bench_count(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_ml_synthesize_saves_selector(tmp_path):
-    ml_synthesize(_make_run(max_ln_strategies=2), tmp_path, env=_env())
+    synthesize(_make_run(max_ln_strategies=2, algorithm="ml-selector"), tmp_path, env=_env())
     assert (tmp_path / "selector.pkl").exists()
 
 
@@ -106,7 +109,7 @@ def test_ml_synthesize_saves_selector(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_branched_synthesize_produces_strategy_file(tmp_path):
-    branched_synthesize(_make_run(branched_sims=5), tmp_path, env=_env())
+    synthesize(_make_run(branched_sims=5), tmp_path, env=_env())
     strat_file = tmp_path / "synthesized_strategy.txt"
     assert strat_file.exists()
     assert strat_file.read_text().strip(), "synthesized_strategy.txt is empty"
@@ -118,7 +121,8 @@ def test_branched_synthesize_produces_strategy_file(tmp_path):
 
 def test_best_linear_strategy_solves_benchmark(tmp_path):
     """The best stage-1 strategy must solve at least one smoke benchmark."""
-    bench_lst, shortlist = synthesize_linear_strategies(_make_run(mcts_sims=5), tmp_path, env=_env())
+    portfolio = synthesize(_make_run(mcts_sims=5), tmp_path, env=_env(), stop_after="portfolio")
+    bench_lst, shortlist = portfolio.library.benchmarks, portfolio.shortlist
 
     assert shortlist, "shortlist is empty"
     best_strat = shortlist[0][0]
@@ -131,8 +135,9 @@ def test_best_linear_strategy_solves_benchmark(tmp_path):
 def test_branched_strategy_solves_benchmark(tmp_path):
     """The branched-synthesis output strategy must solve at least one smoke benchmark."""
     run = _make_run(mcts_sims=5, branched_sims=5)
-    bench_lst, _ = synthesize_linear_strategies(run, tmp_path, env=_env())
-    branched_synthesize(run, tmp_path, env=_env())
+    portfolio = synthesize(run, tmp_path, env=_env(), stop_after="portfolio")
+    bench_lst, _ = portfolio.library.benchmarks, portfolio.shortlist
+    synthesize(run, tmp_path, env=_env())
 
     strat = (tmp_path / "synthesized_strategy.txt").read_text().strip()
     evaluator = SolverEvaluator(_Z3_PATH, bench_lst, timeout=2, batch_size=2)

@@ -65,19 +65,6 @@ class ExperimentConfig:
     log_level: str | None = None
     logic_config_dir: str | None = None
 
-    @property
-    def mcts_sims(self):
-        return self.stage1.simulations
-
-    @property
-    def branched_sims(self):
-        return self.stage2.simulations
-
-    @property
-    def max_ln_strategies(self):
-        return self.portfolio.max_size
-
-
 @dataclass(frozen=True)
 class SynthesisRun:
     experiment: ExperimentConfig
@@ -85,15 +72,7 @@ class SynthesisRun:
 
 
 def parse_experiment_config(raw: dict[str, Any]) -> ExperimentConfig:
-    """Normalize the original flat schema once, at the JSON boundary."""
     data = dict(raw)
-    for legacy, section, key in (("mcts_sims", "stage1", "simulations"),
-                                 ("branched_sims", "stage2", "simulations"),
-                                 ("max_ln_strategies", "portfolio", "max_size")):
-        if legacy in data:
-            if section in data:
-                raise ValueError(f"Specify either {legacy} or {section}")
-            data[section] = {key: data.pop(legacy)}
     if extra := data.keys() - {f.name for f in fields(ExperimentConfig)}:
         raise ValueError(f"Unknown key(s) in experiment JSON: {sorted(extra)}")
     try:
