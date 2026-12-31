@@ -1,72 +1,74 @@
 # Reproducing the IJCAI-24 experiments
 
-Follow the [installation instructions](../../README.md#installation) and run the commands
-below from the repository root. This example uses the Leipzig benchmarks
-from Section 5.3 of the [IJCAI-24 paper](https://arxiv.org/abs/2401.17159).
+Follow the [installation instructions](../../README.md#installation) and run
+the commands from the repository root. The example below uses Leipzig from
+Section 5.3 of the [IJCAI-24 paper](https://arxiv.org/abs/2401.17159).
+The supplied recipes compare a newly synthesized strategy with default Z3.
+The paper's additional baselines require [separate setup](#additional-baselines).
 
 ## Benchmarks
 
-Choose a [download script](benchmarks/download_scripts/) for your dataset.
-For Leipzig and the other FastSMT benchmarks, run
+For Leipzig, download the FastSMT benchmarks once with `wget` and `tar` installed.
 
 ```bash
 ./artifacts/ijcai24/benchmarks/download_scripts/download_fastsmt_benchmarks.sh
 ```
 
-The script uses `wget` and `tar`. It merges the validation instances into
-`train/` and keeps `test/` separate under each benchmark family.
+Choose the matching [download script](benchmarks/download_scripts/) for other
+experiments. Run the scripts one at a time because they share extraction paths.
+
+| Configuration name | Download script |
+| --- | --- |
+| `leipzig`, `AProVE`, `core`, `hycomp`, `Sage2`, `Sage2_1min`, `Sage2_5min` | `download_fastsmt_benchmarks.sh` |
+| `LassoRanker` | `download_lassoranker.sh` |
+| `qfbv`, `qflia`, `qflra`, `qfnia`, `qfnra`, `qfs` | `download_<name>.sh`, for example `download_qflia.sh` |
+
+The FastSMT script merges validation instances into `train/`. The other
+scripts also require `zstd` and create separate `train/` and `test/` directories.
+All recipes train only on `train/` and evaluate only on `test/`.
+
+For `qfs`, the [string tactics](configs/z3str4/QF_S.json) require the
+study's custom Z3str4 build. Set `z3_path` and `z3_version` in
+[env_config.json](../../env_config.json) to match that build before running.
 
 ## Synthesis
 
-Copy the [Leipzig synthesis configuration](configs/synthesis/leipzig.json)
-and set `train_dir` to the `train/` subdirectory. Z3-alpha searches
-recursively, so pointing it at the family directory would include test instances.
+Set `name` to the configuration name from the table, preserving capitalization.
+For fresh timings, run `export Z3ALPHA_RESULT_CACHE=off` before both steps.
+See [measurement caching](../../docs/synthesis.md#measurement-cache) for details.
 
 ```bash
-cp artifacts/ijcai24/configs/synthesis/leipzig.json leipzig-train.json
+name=leipzig
+z3alpha-synthesize "artifacts/ijcai24/configs/synthesis/$name.json" \
+  --output "experiments/ijcai24/$name/strategy.txt"
 ```
 
-In `leipzig-train.json`, replace the `train_dir` field with
-
-```json
-"train_dir": "artifacts/ijcai24/benchmarks/fastsmt_benchmarks/qf_nia/leipzig/train"
-```
-
-Then run
-
-```bash
-python -m z3alpha.synthesize leipzig-train.json
-```
-
-The output directory printed by the command contains `synthesized_strategy.txt`.
-For [other synthesis configurations](configs/synthesis/), check that
-`train_dir` contains only training instances before running the same command.
+Each [synthesis recipe](configs/synthesis/) has a matching
+[evaluation recipe](configs/evaluation/) that reads the file written by
+`--output`. Repeating a run replaces that copy. The timestamped synthesis
+directory retains the original strategy and training measurements.
 
 ## Evaluation
 
-Copy the [Leipzig evaluation recipe](configs/evaluation/leipzig.json) to
-`leipzig-eval.json`. The recipe references sample strategies that are
-absent from this checkout. To compare your strategy with default Z3, replace
-the `solvers` field with the following entries, substituting your output path.
-
-```json
-{
-  "z3alpha": {"strategy_file": "<output-directory>/synthesized_strategy.txt"},
-  "z3": {}
-}
-```
-
-Keep the recipe's `eval_dir`, `timeout`, and `res_dir` unchanged. To include
-FastSMT or cvc5, supply the FastSMT strategy file or install the cvc5 executable
-and retain the corresponding [solver entries](../../docs/evaluation.md).
+After synthesis succeeds, run the following command in the same shell.
 
 ```bash
-python scripts/eval_solvers.py leipzig-eval.json
+python scripts/eval_solvers.py "artifacts/ijcai24/configs/evaluation/$name.json"
 ```
 
-Each run creates a directory under `res_dir` with resolved settings in
-`run.json`, per-instance results in `instances.csv`, and solved counts and
-mean PAR-2 and PAR-10 scores in `summary.csv`.
+The printed directory contains `summary.csv` with solved counts and mean
+PAR-2 and PAR-10, `instances.csv` with individual outcomes, and `run.json`
+with the resolved settings. The three Sage2 recipes use a 10-second training
+timeout and evaluation timeouts of 10, 60, and 300 seconds respectively.
 
-Synthesis and evaluation share a [measurement cache](../../docs/synthesis.md#measurement-cache).
-For fresh timings, run `export Z3ALPHA_RESULT_CACHE=off` before synthesis and evaluation.
+## Additional baselines
+
+To include other solvers, copy the evaluation recipe and add the relevant
+entries to its `solvers` object. Run the evaluator with the copied recipe.
+See the [evaluation guide](../../docs/evaluation.md) for the full format.
+
+| Baseline | Entry | Requirement |
+| --- | --- | --- |
+| FastSMT | `"fastsmt": {"strategy_file": "fastsmt.txt"}` | Supply a compatible strategy for the same benchmark split. |
+| cvc5 | `"cvc5": {"solver": "cvc5"}` | Install cvc5 on `PATH`. |
+| Z3str4 (QF_S) | `"z3str4": {"args": ["smt.string_solver=z3str3", "smt.str.tactic=3probe"]}` | Use the custom build described above. |

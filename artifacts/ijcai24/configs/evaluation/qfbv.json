@@ -2,13 +2,7 @@
   "solvers": {
     "z3": {},
     "z3alpha": {
-      "strategy_file": "artifacts/ijcai24/results/QF_BV/full_logic/sample_strategies/strategy_z3alpha.txt"
-    },
-    "fastsmt": {
-      "strategy_file": "artifacts/ijcai24/results/QF_BV/full_logic/sample_strategies/strategy_fastsmt.txt"
-    },
-    "cvc5": {
-      "solver": "cvc5"
+      "strategy_file": "experiments/ijcai24/qfbv/strategy.txt"
     }
   },
   "timeout": 10,

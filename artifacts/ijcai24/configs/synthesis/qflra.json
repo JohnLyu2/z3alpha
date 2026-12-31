@@ -1,6 +1,6 @@
 {
   "logic": "QF_LRA",
-  "train_dir": "artifacts/ijcai24/benchmarks/QF_LRA",
+  "train_dir": "artifacts/ijcai24/benchmarks/QF_LRA/train",
   "timeout": 10,
   "stage1": {
     "simulations": 800

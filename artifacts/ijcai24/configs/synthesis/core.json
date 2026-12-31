@@ -1,6 +1,6 @@
 {
   "logic": "QF_BV",
-  "train_dir": "artifacts/ijcai24/benchmarks/fastsmt_benchmarks/qf_bv/bruttomesso/core",
+  "train_dir": "artifacts/ijcai24/benchmarks/fastsmt_benchmarks/qf_bv/bruttomesso/core/train",
   "timeout": 10,
   "stage1": {
     "simulations": 800

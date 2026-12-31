@@ -1,6 +1,6 @@
 {
   "logic": "QF_NIA",
-  "train_dir": "artifacts/ijcai24/benchmarks/fastsmt_benchmarks/qf_nia/AProVE",
+  "train_dir": "artifacts/ijcai24/benchmarks/fastsmt_benchmarks/qf_nia/AProVE/train",
   "timeout": 10,
   "stage1": {
     "simulations": 800

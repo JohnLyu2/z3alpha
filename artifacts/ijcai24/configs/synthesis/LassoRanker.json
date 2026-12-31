@@ -1,6 +1,6 @@
 {
   "logic": "QF_NRA",
-  "train_dir": "artifacts/ijcai24/benchmarks/LassoRanker",
+  "train_dir": "artifacts/ijcai24/benchmarks/LassoRanker/train",
   "timeout": 10,
   "stage1": {
     "simulations": 800

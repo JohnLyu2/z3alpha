@@ -1,8 +1,8 @@
 # IJCAI-24 synthesis configurations
 
-Choose a JSON file for the benchmark family or logic you want to run.
-Follow the [reproduction guide](../../README.md#synthesis) to set the
-training directory before running synthesis.
+Each configuration uses the training split prepared by its download script.
+Follow the [reproduction guide](../../README.md) to download the benchmarks,
+save the synthesized strategy and run the matching held-out evaluation.
 
-See the [synthesis guide](../../../../docs/synthesis.md) for all settings and
+See the [synthesis guide](../../../../docs/synthesis.md) for search settings and
 [replay instructions](../../../../docs/synthesis.md#reusing-a-strategy-library).

@@ -1,6 +1,6 @@
 {
   "logic": "QF_NRA",
-  "train_dir": "artifacts/ijcai24/benchmarks/fastsmt_benchmarks/qf_nra/hycomp",
+  "train_dir": "artifacts/ijcai24/benchmarks/fastsmt_benchmarks/qf_nra/hycomp/train",
   "timeout": 10,
   "stage1": {
     "simulations": 800
