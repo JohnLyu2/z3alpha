@@ -35,7 +35,6 @@ study's custom Z3str4 build. Set `z3_path` and `z3_version` in
 
 Set `name` to the configuration name from the table, preserving capitalization.
 For fresh timings, run `export Z3ALPHA_RESULT_CACHE=off` before both steps.
-See [measurement caching](../../docs/synthesis.md#measurement-cache) for details.
 
 ```bash
 name=leipzig
@@ -57,7 +56,7 @@ python scripts/eval_solvers.py "artifacts/ijcai24/configs/evaluation/$name.json"
 ```
 
 The printed directory contains `summary.csv` with solved counts and mean
-PAR-2 and PAR-10, `instances.csv` with individual outcomes, and `run.json`
+PAR-2 and PAR-10, `measurements.csv` with individual outcomes, and `config.json`
 with the resolved settings. The three Sage2 recipes use a 10-second training
 timeout and evaluation timeouts of 10, 60, and 300 seconds respectively.
 

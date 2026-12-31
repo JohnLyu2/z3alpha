@@ -71,7 +71,7 @@ See the [synthesis guide](docs/synthesis.md) to adjust the search budget and par
 
 ## Documentation
 
-- [Strategy synthesis and portfolio selection](docs/synthesis.md)
+- [Strategy synthesis](docs/synthesis.md)
 - [Solver evaluation](docs/evaluation.md)
 - [Tactic and parameter configuration](docs/tactics.md)
 - [Reproducing the IJCAI-24 experiments](artifacts/ijcai24/README.md)

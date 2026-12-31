@@ -34,9 +34,9 @@ discovery) or `eval_list_file` (one benchmark per line). Relative list entries
 use `benchmark_root` or the working directory. For SMT-COMP lists, set
 `benchmark_root` to the dataset's `non-incremental` directory.
 
-Each execution creates a fresh directory with `run.json` (resolved settings),
-`instances.csv` (one row per solver and benchmark), and `summary.csv`
+Each execution creates a fresh directory with `config.json` (resolved settings),
+`measurements.csv` (one row per solver and benchmark), and `summary.csv`
 (solved count and mean PAR-2 and PAR-10 in seconds per instance).
 
-See [measurement caching](synthesis.md#measurement-cache) to control timing reuse
-and the [IJCAI-24 guide](../artifacts/ijcai24/README.md#evaluation) for the paper recipes.
+For fresh timings, set `Z3ALPHA_RESULT_CACHE=off` before evaluation.
+See the [IJCAI-24 guide](../artifacts/ijcai24/README.md#evaluation) for the paper recipes.

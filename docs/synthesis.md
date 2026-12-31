@@ -1,172 +1,221 @@
-# Synthesizing Z3 strategies
+# Synthesizing Z3 Strategies
 
-Start with the [quick start configuration](../examples/quickstart/synthesis.json).
-Run commands from the repository root after [setup](../README.md#installation).
+Z3-alpha searches for a Z3 strategy that works well on a collection of
+representative SMT problems. You can use the resulting strategy directly
+with Z3 on new problems.
+
+## 1. Getting started
+
+After [installation](../README.md#installation), run these commands from
+the repository root.
 
 ```bash
-cfg=examples/quickstart/synthesis.json
-z3alpha-synthesize "$cfg" --output strategy.txt
+z3alpha-synthesize examples/quickstart/synthesis.json --output strategy.txt
+z3 "tactic.default_tactic=$(cat strategy.txt)" examples/quickstart/problem.smt2
 ```
 
-To train on your own benchmarks, copy the configuration and change `logic`,
-`train_dir` and `timeout`. Reserve the test instances for
-[evaluation](evaluation.md).
+The first command trains on ten QF_NIA problems and saves the strategy to
+`strategy.txt`. The second uses it on a separate problem. Z3 should print `sat`.
 
-## How Z3-alpha works
+## 2. Preparing your benchmarks
 
-1. **Discover linear strategies.** Layered Monte Carlo tree search uses UCT to
-   choose tactics and separate bandits to tune their parameters. Z3 evaluates
-   each completed strategy on the training instances.
-2. **Select a portfolio.** Greedy selection starts with the best single strategy
-   and adds strategies that improve the portfolio on the training set.
-3. **Synthesize a branched strategy.** Stage two searches for conditions and
-   time limits that combine the selected strategies. It scores candidates
-   using benchmark probes and the measurements from stage one.
+Choose training problems that represent the workload you want to solve.
+Reserve a separate test set to measure how well the strategy performs on
+new problems.
 
-## Machine settings
+```text
+benchmarks/
+├── train/
+│   ├── problem1.smt2
+│   └── problem2.smt2
+└── test/
+    ├── problem3.smt2
+    └── problem4.smt2
+```
 
-The example uses Z3 4.16.0, matching the supplied [machine settings](../env_config.json).
-If you use another installation, update the following fields as needed.
+Z3-alpha loads every `.smt2` file under `train_dir`, including files in
+subdirectories. For this layout, set `train_dir` to `benchmarks/train`.
+Pointing it at `benchmarks` would include the test problems.
 
-- `z3_path` — path to the Z3 binary (default: `z3` on `PATH`)
-- `z3_version` — if set, the binary version is verified at startup
-- `workers` — parallel benchmark evaluations per simulation (default: 4)
-- `machine_name` — informational label for result logs
+## 3. Configuring synthesis
 
-Omitted fields use their default values.
-
-## Training inputs
-
-| Field | Meaning |
+| File | Purpose |
 | --- | --- |
-| `logic` | SMT-LIB logic used to load the tactic and parameter configuration |
-| `train_dir` | Directory containing the training instances. All `.smt2` files under it are loaded recursively. |
-| `timeout` | Positive integer time limit in seconds per instance. Stage two uses this budget when simulating strategies from saved measurements. |
-| `value_type` | Search reward for both stages. Defaults to `par10`. Also accepts `par2` and `#solved`. |
+| [synthesis.json](../examples/quickstart/synthesis.json) | Benchmarks, time limits and search budgets |
+| [env_config.json](../env_config.json) | Z3 installation and parallelism on this machine |
 
-Optional fields include `z3path`, `logic_config_dir`, `parent_log_dir` and
-`log_level`. Set the worker count in `env_config.json` using `workers`.
+### Synthesis configuration
 
-## Search and portfolio settings
+For the directory layout above, save the following example as `my-config.json`.
 
-The [IJCAI configurations](../artifacts/ijcai24/configs/synthesis/) and the
-[quick start example](../examples/quickstart/synthesis.json) use the same three sections.
+```json
+{
+  "logic": "QF_NIA",
+  "train_dir": "benchmarks/train",
+  "timeout": 10,
+  "stage1": {"simulations": 200},
+  "stage2": {"simulations": 10000}
+}
+```
 
-| Field | Meaning |
+Run synthesis with
+
+```bash
+z3alpha-synthesize my-config.json --output strategy.txt
+```
+
+| Field | Description |
 | --- | --- |
-| `stage1.simulations` | Simulations for linear strategy discovery |
-| `portfolio.max_size` | Maximum number of selected strategies. Omit for no cap. |
-| `stage2.simulations` | Simulations for branched strategy synthesis |
+| `logic` | SMT-LIB logic that determines the available [tactics and parameters](tactics.md) |
+| `train_dir` | Directory containing training problems |
+| `timeout` | Time limit in seconds for each strategy on each problem |
+| `stage1.simulations` | Search budget for discovering linear strategies |
+| `stage2.simulations` | Search budget for combining those strategies |
 
-**Stage one** uses layered UCT to discover linear strategies. A simulation can
-revisit a previously evaluated strategy. The strategy library stores each
-distinct strategy once, in discovery order. Version 2 stores each strategy as
-an ordered JSON array of tactics with a name and a parameter map. Text files
-and CSV reports still use Z3 syntax. Replay requires a version 2 library.
+### Choosing a search budget
 
-**Portfolio selection** greedily adds the strategy with the largest improvement
-over the current portfolio. Set `portfolio.objective` to `solved` (default) or
-`par10`. After the first selection, each addition must have a positive gain
-at least as large as `portfolio.min_improvement` (default 0). The threshold is
-measured in additional solved instances or seconds saved in mean PAR-10.
+**Stage 1** runs Z3 on the training problems to evaluate linear strategies.
+A simulation can revisit a strategy, so the number of distinct strategies
+may be smaller than the simulation budget.
+
+**Stage 2** combines promising strategies using the measurements from Stage 1.
+It can try many combinations without running Z3 again, so it typically allows
+a larger simulation budget.
+
+| Configuration | Stage 1 simulations | Stage 2 simulations |
+| --- | ---: | ---: |
+| [Quick start](../examples/quickstart/synthesis.json) | 10 | 50 |
+| [IJCAI-24 experiments](../artifacts/ijcai24/) | 800 | 300,000 |
+
+### Parallelism and machine settings
+
+Edit [env_config.json](../env_config.json) in the repository root to change
+these settings.
+
+| Field | Supplied value | Description |
+| --- | --- | --- |
+| `z3_path` | `z3` | Path to Z3 or its executable name on `PATH` |
+| `z3_version` | `4.16.0` | Expected binary version, checked before discovery |
+| `workers` | 4 | Maximum number of concurrent benchmark evaluations |
+| `machine_name` | `my-machine` | Machine label recorded with the results |
+
+Increasing `workers` can shorten Stage 1 when enough CPU and memory are available.
+
+## 4. Understanding the results
+
+### Using the synthesized strategy
+
+**`strategy.txt` is the main output of Z3-alpha.** It contains the synthesized
+strategy in Z3's tactic language. If you used `--output strategy.txt`, you can
+apply it to a new problem with
+
+```bash
+z3 "tactic.default_tactic=$(cat strategy.txt)" problem.smt2
+```
+
+A successful run replaces any existing file at the requested output path.
+Z3-alpha also keeps a copy in the run directory.
+
+### Output directory
+
+Each full synthesis run prints the path to its timestamped directory.
+
+```text
+experiments/synthesis/<timestamp>/
+├── strategy.txt
+├── summary.json
+├── config.json
+├── tactics.json
+├── portfolio.json
+├── discovery/
+│   ├── library.jsonl
+│   ├── strategies.csv
+│   └── measurements.csv
+└── logs/
+    ├── stage1.log
+    └── stage2.log
+```
+
+| File | Contents |
+| --- | --- |
+| **`strategy.txt`** | **Final synthesized Z3 strategy** |
+| `summary.json` | Training results and elapsed times |
+| `config.json` | Resolved synthesis configuration |
+| `tactics.json` | Available tactics and parameters during search |
+| `portfolio.json` | Selected linear strategies and their contributions to the portfolio |
+| `discovery/library.jsonl` | Reusable library of discovered linear strategies and their measurements |
+| `discovery/strategies.csv` | Performance summary of each discovered linear strategy |
+| `discovery/measurements.csv` | Solver outcomes and runtimes for each strategy and benchmark |
+| `logs/` | Detailed search logs for both stages |
+
+`summary.json` reports how many training problems the best linear strategy
+solved, how many at least one discovered linear strategy solved, and how many
+the final synthesized strategy is expected to solve.
+
+Stage 2 estimates may differ from actual execution.
+[Evaluate the synthesized strategy](evaluation.md) on a separate test set to
+measure its performance on new problems.
+
+## 5. Advanced configuration
+
+### Search parameters
+
+You can set these fields independently in `stage1` and `stage2`.
+
+| Field | Default | Description |
+| --- | ---: | --- |
+| `random_seed` | 0 | Controls random choices during search |
+| `c_uct` | 0.5 | Higher values encourage exploration of less visited choices |
+
+### Portfolio construction
+
+Before Stage 2, Z3-alpha selects a subset of the linear strategies discovered during
+Stage 1. By default, it starts with the strategy that solves the most training
+instances. It then adds the strategy that solves the most additional instances.
+
+The optional `portfolio` section controls when selection stops.
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `max_size` | Unlimited | Maximum number of selected strategies |
+| `min_improvement` | 0 | Minimum additional instances solved by each subsequent strategy |
+
+Each addition must improve the portfolio even when the threshold is zero.
 Ties follow discovery order.
 
-**Stage two** defaults to `branched-mcts`. It combines the selected strategies
-using probes and time limits. The other values of `stage2.algorithm` are
-`single` for the first selected strategy and `ml-selector` for a learned
-per-instance selector. These two options do not require a simulation count.
+### Conditional branching and timeout scheduling
 
-Each MCTS stage has its own `c_uct` (default 0.5) and `random_seed` (default 0).
-The ML selector uses the stage-two seed. The following command overrides
-only the stage-one settings.
+These optional fields in `stage2` control how Z3-alpha combines strategies.
 
-```bash
-z3alpha-synthesize "$cfg" --c-uct 0.6 --random-seed 42
-```
-
-During tree traversal, stage one learns parameter values separately for each
-tactic path. Random rollouts use Z3 defaults. Both the tactic tree and parameter
-bandits retain the best observed reward. For the same seed and evaluation
-results, reordering tactics or parameter values leaves tie-breaking and rollouts
-unchanged. See the [tactic configuration guide](tactics.md)
-to change the available actions.
-
-## Outputs
-
-Use `--output FILE` with `branched-mcts` or `single` to save an extra copy
-of the final strategy. Parent directories are created as needed. A successful
-run replaces any existing file at that path. The option also works with
-`--from-library`. Omit it for `--stop-after` and `ml-selector`.
-
-The default run writes these files to `experiments/synthesis/out-<timestamp>/`.
-
-- `strategy_library.jsonl` — all discovered strategies and their measurements
-- `portfolio.json` — selected strategies, marginal gains and selection settings
-- `stage2.json` — the final method and its configuration
-- `linear_strategy_summary.csv` — per-strategy: simulation id, strategy string, `n_solved`, `par2_avg`, `par10_avg`
-- `linear_strategy_per_benchmark.csv` — per-instance outcomes (`sat`/`unsat`/`unknown`/`timeout`/`error`, solve time)
-- `linear_selected_strategies.csv` — shortlist of strategies passed to stage 2
-- `synthesized_strategy.txt` — synthesized strategy string
-
-## Reusing a strategy library
-
-Discovery writes `strategy_library.jsonl` alongside the CSV files. Its header
-records the solver version and binary hash, machine, workers, tactic menu,
-search settings, timeout, and ordered training files with SHA-256 hashes.
-Each subsequent line contains one strategy and its per-instance measurements
-in discovery order. The library includes every evaluated strategy, including
-those omitted from the portfolio.
-
-To stop after discovery, run the following command.
-
-```bash
-cfg=examples/quickstart/synthesis.json
-z3alpha-synthesize "$cfg" --stop-after discovery
-```
-
-Replace `<timestamp>` with the value in the printed output path.
-Each invocation below creates a new output directory and reuses the same
-measurements. The training files are still needed for probes and features.
-To replay on another machine, change `train_dir` to the copied directory.
-The relative paths, file contents, logic and timeout must match.
-
-```bash
-library="experiments/synthesis/out-<timestamp>/strategy_library.jsonl"
-z3alpha-synthesize "$cfg" --from-library "$library" --stop-after portfolio
-z3alpha-synthesize "$cfg" --from-library "$library" --stage2 single
-z3alpha-synthesize "$cfg" --from-library "$library" --stage2 branched-mcts
-z3alpha-synthesize "$cfg" --from-library "$library" --stage2 ml-selector
-```
-
-Single and branched synthesis write `synthesized_strategy.txt`. ML selection
-writes `selector.pkl`. Each replay builds a fresh portfolio from the saved
-library using the current portfolio settings.
-
-## Measurement cache
-
-Search and evaluation share per-instance solver measurements in
-`$XDG_CACHE_HOME/z3alpha/measurements.sqlite3` (by default under `~/.cache`).
-Matching rows reuse the original status and wall time. The key includes the host,
-solver path and executable digest, arguments, timeout, worker count, strategy
-text, and benchmark path and content digest. Each search still counts every
-distinct strategy it discovers. Set `Z3ALPHA_RESULT_CACHE` to a database path
-to isolate a comparison, or to `off` to collect fresh timings. Use a separate
-database if external solver dependencies or machine conditions change.
-
-## Branched search grammar
-
-The following optional fields in `stage2` control `branched-mcts`.
-
-| Field | Default | Meaning |
+| Field | Default | Description |
 | --- | --- | --- |
-| `max_if_depth` | 3 | Maximum nested probe decisions. Zero disables probes. |
-| `timeouts` | [2, 8, 32, 128, 512] | Positive integer seconds available for an attempt. An empty list disables schedules. |
-| `probes` | ["num-consts", "num-exprs", "size"] | Subset of these Z3 probes to evaluate on the original training goals. |
-| `percentiles` | [90, 70, 50] | Integer percentiles from 1 to 99 for branching thresholds. |
+| `max_if_depth` | 3 | Maximum nesting depth of conditional branches. Zero disables branching on probes. |
+| `timeouts` | `[2, 8, 32, 128, 512]` | Candidate time limits in seconds for individual attempts. An empty list disables scheduling. |
+| `probes` | `["num-consts", "num-exprs", "size"]` | Properties of the input that Z3 can use to choose a branch |
+| `percentiles` | `[90, 70, 50]` | Percentiles of training probe values used as branching thresholds |
 
-Branched search follows prefixes of the selected linear strategies. The cached
-evaluator scores the whole training set using each strategy's standalone
-measurements. As in the original simulator, a retry charges the shared prefix
-again. Nested fallbacks inherit the enclosing time limit. These estimates can
-differ from executing the combined strategy in Z3. Evaluate the final strategy
-with the solver to measure its actual performance.
+### Reusing a strategy library
+
+You can try different Stage 2 settings without repeating Stage 1. Use
+`discovery/library.jsonl` from a completed run or stop after discovery.
+
+```bash
+z3alpha-synthesize my-config.json --stop-after discovery
+```
+
+Copy the printed output directory into `RUN`, then edit the Stage 2 settings
+in `my-config.json` and run
+
+```bash
+RUN="experiments/synthesis/<timestamp>"
+z3alpha-synthesize my-config.json \
+    --from-library "$RUN/discovery/library.jsonl" \
+    --output revised-strategy.txt
+```
+
+The logic, timeout, relative training file paths and file contents must match
+the original run. You can change portfolio construction and Stage 2 settings.
+
+Z3-alpha also automatically reuses individual solver measurements across
+runs when the benchmark, strategy and execution settings match. This can
+shorten subsequent runs.
