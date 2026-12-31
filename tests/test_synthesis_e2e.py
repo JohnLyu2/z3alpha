@@ -19,7 +19,7 @@ from z3alpha.synthesize import synthesize
 
 _Z3_PATH = shutil.which("z3")
 _REPO_ROOT = Path(__file__).resolve().parents[1]
-_SMOKE_BENCH = str(_REPO_ROOT / "data" / "smoke" / "benchmarks" / "QF_NIA")
+_SMOKE_BENCH = str(_REPO_ROOT / "examples" / "quickstart" / "benchmarks" / "QF_NIA")
 
 pytestmark = pytest.mark.skipif(_Z3_PATH is None, reason="z3 binary not on PATH")
 

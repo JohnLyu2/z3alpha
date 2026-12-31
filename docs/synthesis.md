@@ -1,16 +1,16 @@
 # Synthesizing Z3 strategies
 
-Start with the [smoke configuration](../data/smoke/configs/synthesis.json).
-Run commands from the repository root after [setup](../README.md#setup).
+Start with the [quick start configuration](../examples/quickstart/synthesis.json).
+Run commands from the repository root after [setup](../README.md#installation).
 
 ```bash
-cfg=data/smoke/configs/synthesis.json
+cfg=examples/quickstart/synthesis.json
 python -m z3alpha.synthesize "$cfg"
 ```
 
 To train on your own benchmarks, copy the configuration and change `logic`,
 `train_dir` and `timeout`. Reserve the test instances for
-[evaluation](../data/ijcai24/configs/eval/README.md).
+[evaluation](evaluation.md).
 
 ## Training inputs
 
@@ -26,8 +26,8 @@ Optional fields include `z3path`, `logic_config_dir`, `parent_log_dir` and
 
 ## Search and portfolio settings
 
-The [IJCAI configurations](../data/ijcai24/configs/synthesis/) and the
-[smoke example](../data/smoke/configs/synthesis.json) use the same three sections.
+The [IJCAI configurations](../artifacts/ijcai24/configs/synthesis/) and the
+[quick start example](../examples/quickstart/synthesis.json) use the same three sections.
 
 | Field | Meaning |
 | --- | --- |
@@ -65,7 +65,7 @@ During tree traversal, stage one learns parameter values separately for each
 tactic path. Random rollouts use Z3 defaults. Both the tactic tree and parameter
 bandits retain the best observed reward. For the same seed and evaluation
 results, reordering tactics or parameter values leaves tie-breaking and rollouts
-unchanged. See the [tactic configuration guide](../z3alpha/tactics/logic_configs/README.md)
+unchanged. See the [tactic configuration guide](tactics.md)
 to change the available actions.
 
 ## Outputs
@@ -92,7 +92,7 @@ those omitted from the portfolio.
 To stop after discovery, run the following command.
 
 ```bash
-cfg=data/smoke/configs/synthesis.json
+cfg=examples/quickstart/synthesis.json
 python -m z3alpha.synthesize "$cfg" --stop-after discovery
 ```
 

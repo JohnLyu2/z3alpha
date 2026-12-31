@@ -90,7 +90,7 @@ def test_cli_replay_all_modes_without_discovery_or_solver(tmp_path, monkeypatch)
     from z3alpha.config.env import EnvConfig
     from z3alpha.stage2.search_runtime import Stage2MCTSRun
 
-    source = Path(__file__).resolve().parents[1] / "data/smoke/benchmarks/QF_NIA"
+    source = Path(__file__).resolve().parents[1] / "examples/quickstart/benchmarks/QF_NIA"
     raw = dict(logic="QF_NIA", train_dir=str(source), timeout=2,
                stage1=dict(simulations=3, random_seed=3, c_uct=.7),
                portfolio=dict(max_size=2, objective="solved"),

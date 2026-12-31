@@ -1,0 +1,14 @@
+{
+  "logic": "QF_BV",
+  "train_dir": "artifacts/ijcai24/benchmarks/fastsmt_benchmarks/qf_bv/bruttomesso/core",
+  "timeout": 10,
+  "stage1": {
+    "simulations": 800
+  },
+  "portfolio": {
+    "max_size": 20
+  },
+  "stage2": {
+    "simulations": 300000
+  }
+}

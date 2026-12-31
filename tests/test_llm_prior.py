@@ -30,7 +30,7 @@ def test_resolve_mcts_config_llm_prior_flags():
     experiment = parse_experiment_config(
         {
             "logic": "QF_NIA",
-            "train_dir": "data/smoke/benchmarks",
+            "train_dir": "examples/quickstart/benchmarks",
             "timeout": 1,
             "stage1": {"simulations": 3},
             "stage2": {"simulations": 1},
@@ -158,7 +158,7 @@ class FixedPriorLinearRun(LinearStrategySearchRun):
 
 def test_expand_sets_child_priors_e2e(tmp_path, monkeypatch):
     root = Path(__file__).resolve().parents[1]
-    benches = sorted((root / "data/smoke/benchmarks").rglob("*.smt2"))
+    benches = sorted((root / "examples/quickstart/benchmarks").rglob("*.smt2"))
     assert benches, "sample benchmarks missing"
     bench_lst = [str(benches[0])]
     log_folder = tmp_path / "run"

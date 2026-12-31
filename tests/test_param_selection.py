@@ -239,7 +239,7 @@ class FixedParamLinearRun(LinearStrategySearchRun):
 
 def test_param_selector_produces_using_params_in_strategy(tmp_path):
     root = Path(__file__).resolve().parents[1]
-    benches = sorted((root / "data/smoke/benchmarks").rglob("*.smt2"))
+    benches = sorted((root / "examples/quickstart/benchmarks").rglob("*.smt2"))
     assert benches, "smoke benchmarks missing"
 
     logic_config = {

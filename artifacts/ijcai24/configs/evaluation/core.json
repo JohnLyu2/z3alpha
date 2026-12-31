@@ -1,0 +1,17 @@
+{
+  "solvers": {
+    "z3alpha": {
+      "strategy_file": "artifacts/ijcai24/results/QF_BV/core/sample_strategies/strategy_z3alpha.txt"
+    },
+    "fastsmt": {
+      "strategy_file": "artifacts/ijcai24/results/QF_BV/core/sample_strategies/strategy_fastsmt.txt"
+    },
+    "z3": {},
+    "cvc5": {
+      "solver": "cvc5"
+    }
+  },
+  "timeout": 10,
+  "res_dir": "experiments/evaluation/core",
+  "eval_dir": "artifacts/ijcai24/benchmarks/fastsmt_benchmarks/qf_bv/bruttomesso/core/test"
+}

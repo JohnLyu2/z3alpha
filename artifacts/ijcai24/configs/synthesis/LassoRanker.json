@@ -1,0 +1,14 @@
+{
+  "logic": "QF_NRA",
+  "train_dir": "artifacts/ijcai24/benchmarks/LassoRanker",
+  "timeout": 10,
+  "stage1": {
+    "simulations": 800
+  },
+  "portfolio": {
+    "max_size": 20
+  },
+  "stage2": {
+    "simulations": 300000
+  }
+}

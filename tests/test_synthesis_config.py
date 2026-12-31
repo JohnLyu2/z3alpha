@@ -14,7 +14,7 @@ from z3alpha.mcts.param_selection import DEFAULT_PARAM_C_UCB, ParamSelectionConf
 def _minimal_experiment():
     return {
         "logic": "QF_NIA",
-        "train_dir": "data/smoke/benchmarks",
+        "train_dir": "examples/quickstart/benchmarks",
         "timeout": 1,
         "stage1": {"simulations": 15},
         "stage2": {"simulations": 50},

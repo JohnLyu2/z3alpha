@@ -1,0 +1,6 @@
+{
+  "solvers": {"z3": {}},
+  "timeout": 2,
+  "res_dir": "experiments/evaluation/quickstart",
+  "eval_dir": "examples/quickstart/benchmarks/QF_NIA"
+}

@@ -1,0 +1,15 @@
+{
+  "logic_config_dir": "artifacts/ijcai24/configs/z3str4",
+  "logic": "QF_S",
+  "train_dir": "artifacts/ijcai24/benchmarks/QF_S",
+  "timeout": 10,
+  "stage1": {
+    "simulations": 800
+  },
+  "portfolio": {
+    "max_size": 20
+  },
+  "stage2": {
+    "simulations": 300000
+  }
+}
