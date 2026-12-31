@@ -1,80 +1,138 @@
-# Configuring tactics and parameters
+# Configuring Tactics and Parameters
 
-The [logic profiles](../z3alpha/tactics/logic_configs/) contain one JSON file per SMT-LIB logic. For example, [QF_NIA.json](../z3alpha/tactics/logic_configs/QF_NIA.json) is loaded by
-[`z3alpha.tactics.logic_config.load_logic_config`](../z3alpha/tactics/logic_config.py). Each
-file defines the tactic action space (and optional parameter search grid)
-that stage-1 MCTS is allowed to pick from for that logic.
+Z3-alpha provides a predefined search space for each supported SMT logic.
+You can customize the available tactics and parameter values to better suit
+your problems.
 
-`default.json` is not an automatic fallback — it's only used if a caller
-explicitly requests `logic="default"`.
+See [Strategy synthesis](synthesis.md) for instructions on synthesizing
+strategies using these configurations.
 
-Tactic names, param names, and `"default"` values below are validated
-against **z3 4.16.0**. If the project's z3 version changes, re-run the
-validator (see below) — defaults and accepted params can change between
-versions.
+## 1. Built-in search spaces
 
-## Z3-alpha study profiles
+The [built-in configurations](../z3alpha/tactics/logic_configs/) are stored
+as JSON files, one per logic. Z3-alpha selects the file based on the
+`logic` field in your synthesis configuration.
 
-Each logic profile defines the tactics available to stage one and the
-candidate values for tunable parameters.
-
-| Starting logic | Tactics | Tunable tactic parameters |
+| Logic | Tactics | Tunable parameters |
 | --- | ---: | ---: |
-| QF_BV | 14 | 10 |
-| QF_LIA | 11 | 13 |
-| QF_LRA | 7 | 6 |
-| QF_NIA | 20 | 15 |
-| QF_NRA | 17 | 15 |
-| QF_S | 12 | 4 |
+| [QF_BV](../z3alpha/tactics/logic_configs/QF_BV.json) | 14 | 10 |
+| [QF_LIA](../z3alpha/tactics/logic_configs/QF_LIA.json) | 11 | 13 |
+| [QF_LRA](../z3alpha/tactics/logic_configs/QF_LRA.json) | 7 | 6 |
+| [QF_NIA](../z3alpha/tactics/logic_configs/QF_NIA.json) | 20 | 15 |
+| [QF_NRA](../z3alpha/tactics/logic_configs/QF_NRA.json) | 17 | 15 |
+| [SAT](../z3alpha/tactics/logic_configs/SAT.json) | 7 | 5 |
 
-The QF_S study used a custom Z3str4 build for its string tactics. Its
-[experiment configuration](../artifacts/ijcai24/configs/experiments.json)
-loads the [Z3str4 profile](../artifacts/ijcai24/configs/z3str4/QF_S.json).
-Use the study's solver build for this profile. Parameter counts count each
-tactic–parameter pair once. Candidate values follow the study even when
-they omit the solver default, as for `nla2bv_max_bv_size`.
+## 2. Customizing the search space
 
-## Format
+From the repository root, copy an existing configuration into your own directory.
 
-Top-level keys are Z3 tactic names. Linear search uses these names directly as actions. Here is a one-tactic example.
+```bash
+mkdir my-tactics
+cp z3alpha/tactics/logic_configs/QF_NIA.json my-tactics/
+```
+
+Edit `my-tactics/QF_NIA.json` to add or remove tactics, choose which parameters
+to tune or change their candidate values.
+
+Set `logic_config_dir` in your synthesis configuration to the directory
+containing your custom file. Save the following example as `my-config.json`
+and adjust `train_dir` to point to your training problems.
+
+```json
+{
+  "logic": "QF_NIA",
+  "logic_config_dir": "my-tactics",
+  "train_dir": "benchmarks/train",
+  "timeout": 10,
+  "stage1": {"simulations": 200},
+  "stage2": {"simulations": 10000}
+}
+```
+
+Run synthesis as usual.
+
+```bash
+z3alpha-synthesize my-config.json --output strategy.txt
+```
+
+Z3-alpha uses `my-tactics/QF_NIA.json` for this run. If the directory has no
+file for the requested logic, Z3-alpha uses the corresponding built-in file.
+Check `tactics.json` in the run directory to see the configuration used.
+
+## 3. Configuration format
+
+Each entry defines a Z3 tactic and its optional tunable parameters. This
+example defines two preprocessing tactics and one solver tactic.
 
 ```json
 {
   "simplify": {
-    "solver": false,
     "params": {
-      "elim_and": { "default": "false", "values": ["true", "false"] }
+      "elim_and": {
+        "default": "false",
+        "values": ["true", "false"]
+      }
+    }
+  },
+  "solve-eqs": {},
+  "smt": {
+    "solver": true,
+    "params": {
+      "random_seed": {
+        "default": 0,
+        "values": [0, 100, 200]
+      }
     }
   }
 }
 ```
 
-- `"solver"` (optional, default `false`): `true` if this tactic terminates a
-  strategy (goes in `solver_tactics`); `false` if it's a preprocessing step
-  that hands off to another tactic (goes in `preprocess_tactics`).
-- `"params"` (optional, default `{}`): a search grid for `using-params`.
-  Each param maps to `{"default": ..., "values": [...]}`, where `"default"`
-  is z3's own default for that param (used as a baseline/no-op choice) and
-  `"values"` is the grid of values to try instead. Bool-valued params use
-  the strings `"true"`/`"false"` (not JSON booleans), since they're rendered
-  verbatim into the `(using-params ...)` tactic string.
+### Tactics
 
-A tactic with no params at all (e.g. `"ctx-simplify": {}`) is just applied
-by name, with no `using-params` wrapper.
+| Field | Default | Description |
+| --- | --- | --- |
+| `solver` | `false` | Whether the tactic terminates a linear strategy |
+| `params` | `{}` | Parameters and candidate values available for tuning |
 
-During stage-one tree traversal, [parameter bandits](../z3alpha/stage1/param_selection.py)
-choose among the configured values. Random rollouts use Z3 defaults.
+**Preprocessing tactics** such as `simplify` and `solve-eqs` transform the
+problem before another tactic is applied. **Solver tactics** such as `smt`
+end a linear strategy. Include at least one solver tactic in each configuration.
 
-## Keeping this in sync with z3
+### Parameters
 
-[`scripts/validate_logic_configs.py`](../scripts/validate_logic_configs.py)
-checks every tactic name, param name, and declared `"default"` against the
-z3 binary itself:
+| Field | Description |
+| --- | --- |
+| `default` | The parameter's default value in Z3 |
+| `values` | Candidate values that Z3-alpha can explore |
 
-```sh
-python scripts/validate_logic_configs.py            # check
-python scripts/validate_logic_configs.py --config-dir path/to/logic-configs
-python scripts/validate_logic_configs.py --fix       # auto-correct defaults
+Use the strings `"true"` and `"false"` for Boolean parameters and numbers
+for integer parameters.
+
+For example, the configuration above allows Z3-alpha to discover strategies
+such as
+
+```lisp
+(then simplify solve-eqs smt)
 ```
 
-Run this after bumping the z3 version, or after editing any of these files.
+or
+
+```lisp
+(then (using-params simplify :elim_and true)
+      (using-params smt :random_seed 100))
+```
+
+## 4. Validating your configuration
+
+After editing a configuration or switching Z3 versions, check that the
+tactic names, parameter names and declared defaults match your installed Z3.
+
+```bash
+python scripts/validate_logic_configs.py --config-dir my-tactics
+```
+
+To validate all built-in configurations, run
+
+```bash
+python scripts/validate_logic_configs.py
+```

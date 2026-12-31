@@ -85,7 +85,7 @@ a larger simulation budget.
 | Configuration | Stage 1 simulations | Stage 2 simulations |
 | --- | ---: | ---: |
 | [Quick start](../examples/quickstart/synthesis.json) | 10 | 50 |
-| [IJCAI-24 experiments](../artifacts/ijcai24/) | 800 | 300,000 |
+| [IJCAI-24 and Acta Informatica experiments](../artifacts/ijcai24/README.md) | 800 | 300,000 |
 
 ### Parallelism and machine settings
 
