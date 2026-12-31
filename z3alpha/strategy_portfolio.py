@@ -6,7 +6,7 @@ from math import fsum
 from z3alpha.config.synthesis import PortfolioConfig
 from z3alpha.strategy import LinearStrategy
 from z3alpha.strategy_library import StrategyLibrary
-from z3alpha.utils import penalized_time
+from z3alpha.performance import PerformanceMatrix
 
 
 @dataclass(frozen=True)
@@ -14,6 +14,7 @@ class Portfolio:
     library: StrategyLibrary
     strategies: list[LinearStrategy]
     gains: list[float]
+    matrix: PerformanceMatrix
 
     @property
     def shortlist(self):
@@ -25,11 +26,9 @@ def select_portfolio(library: StrategyLibrary, config: PortfolioConfig) -> Portf
     solved = config.objective == "solved"
     size = len(library.benchmarks)
     best = [1 if solved else 10 * library.timeout] * size
-    remaining = {
-        strategy: [int(not ok) if solved else penalized_time(ok, seconds, library.timeout, 10)
-                   for ok, seconds, _ in rows]
-        for strategy, rows in library.results.items()
-    }
+    matrix = library.performance_matrix()
+    losses = ~matrix.solved if solved else matrix.penalized_times(10)
+    remaining = dict(zip(matrix.strategies, losses.tolist()))
     strategies, gains = [], []
     while remaining and (config.max_size is None or len(strategies) < config.max_size):
         def improvement(strategy):
@@ -45,4 +44,4 @@ def select_portfolio(library: StrategyLibrary, config: PortfolioConfig) -> Portf
         gains.append(gain)
     if not strategies:
         raise ValueError("No strategy improved on solving zero training instances")
-    return Portfolio(library, strategies, gains)
+    return Portfolio(library, strategies, gains, matrix.subset(strategies))

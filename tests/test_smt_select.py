@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 import numpy as np
+from z3alpha.performance import PerformanceMatrix
 from z3alpha.strategy import Tactic, LinearStrategy
 
 from z3alpha.smt_select.features import extract_features
@@ -89,7 +90,8 @@ class TestPairwiseSelectorTraining(unittest.TestCase):
         bench_paths = ["bench1.smt2"]
         precomputed = {"bench1.smt2": np.array([1.0, 2.0])}
         selector = train_pwc_selector(
-            shortlist, bench_paths, timeout=10, precomputed_features=precomputed
+            PerformanceMatrix.from_results(dict(shortlist), bench_paths, 10),
+            precomputed_features=precomputed
         )
         self.assertEqual(selector.select_vec(np.array([5.0, 5.0])), LinearStrategy((Tactic("strat_a"),)))
 
@@ -107,7 +109,8 @@ class TestPairwiseSelectorTraining(unittest.TestCase):
         ]
         shortlist = [(LinearStrategy((Tactic("strat_a"),)), results_a), (LinearStrategy((Tactic("strat_b"),)), results_b)]
         selector = train_pwc_selector(
-            shortlist, bench_paths, timeout=10, precomputed_features=precomputed
+            PerformanceMatrix.from_results(dict(shortlist), bench_paths, 10),
+            precomputed_features=precomputed
         )
         self.assertEqual(selector.select_vec(np.array([1.0])), LinearStrategy((Tactic("strat_a"),)))
         self.assertEqual(selector.select_vec(np.array([18.0])), LinearStrategy((Tactic("strat_b"),)))
@@ -117,7 +120,8 @@ class TestPairwiseSelectorTraining(unittest.TestCase):
         bench_paths = ["bench1.smt2"]
         precomputed = {"bench1.smt2": np.array([1.0, 2.0])}
         selector = train_pwc_selector(
-            shortlist, bench_paths, timeout=10, precomputed_features=precomputed
+            PerformanceMatrix.from_results(dict(shortlist), bench_paths, 10),
+            precomputed_features=precomputed
         )
         with tempfile.TemporaryDirectory() as tmp:
             out_path = Path(tmp) / "selector.joblib"

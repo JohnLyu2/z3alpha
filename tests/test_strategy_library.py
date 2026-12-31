@@ -136,3 +136,18 @@ def test_cli_replay_all_modes_without_discovery_or_solver(tmp_path, monkeypatch)
     stage2, = seen
     assert (stage2.random_seed, stage2.c_uct, stage2.sim_num) == (42, .2, 4)
     assert stage2.llm_prior is stage2.param_selector is None
+
+
+def test_matrix_preserves_strategy_and_benchmark_alignment():
+    a, b = linear("a"), linear("b")
+    library = StrategyLibrary("QF_BV", 5, ["first", "second"], {
+        a: [FAST, MISS], b: [(False, .2, "unknown"), SOLVED],
+    }, {})
+    matrix = library.performance_matrix().subset([b, a])
+    assert matrix.strategies == (b, a)
+    assert matrix.benchmarks == ("first", "second")
+    assert matrix.outcomes.tolist() == [["unknown", "sat"], ["sat", "timeout"]]
+    assert matrix.penalized_times(2).tolist() == [[10, 4], [.1, 10]]
+    assert matrix.penalized_times(10).tolist() == [[50, 4], [.1, 50]]
+    with pytest.raises(ValueError):
+        matrix.runtimes[0, 0] = 0

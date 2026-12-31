@@ -47,8 +47,7 @@ def fit_strategy(portfolio: Portfolio, config: Stage2Config, folder: Path, *, va
         return run_branched_synthesis(portfolio, config, folder, value_type)
     if config.algorithm == "ml-selector":
         selector = train_pwc_selector(
-            shortlist=portfolio.shortlist, bench_paths=library.benchmarks,
-            timeout=library.timeout, random_seed=config.random_seed,
+            portfolio.matrix, random_seed=config.random_seed,
         )
         selector.save(folder / "selector.pkl")
         return selector

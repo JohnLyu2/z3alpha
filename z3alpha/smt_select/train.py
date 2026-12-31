@@ -11,17 +11,15 @@ Approach adapted from SMT-Select (syntactic/PWC variant):
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 from typing import Optional
 
 import numpy as np
-from z3alpha.strategy import LinearStrategy
+from z3alpha.performance import PerformanceMatrix
 from sklearn.dummy import DummyClassifier
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 from xgboost import XGBClassifier
 
-from z3alpha.utils import penalized_time
 from z3alpha.smt_select.infer import (
     FEATURE_NAMES,
     PairwiseSelector,
@@ -41,9 +39,7 @@ __all__ = [
 
 
 def train_pwc_selector(
-    shortlist: list[tuple[LinearStrategy, list[tuple[bool, float, str]]]],
-    bench_paths: list[str | Path],
-    timeout: float,
+    matrix: PerformanceMatrix,
     random_seed: int = 42,
     precomputed_features: Optional[dict[str, np.ndarray]] = None,
     perf_diff_threshold: int | float = _PERF_DIFF_THRESHOLD,
@@ -55,11 +51,7 @@ def train_pwc_selector(
     """Train a PWC selector from Stage 1 results.
 
     Args:
-        shortlist: list of (strategy, per_bench_results) pairs from Stage 1,
-            where per_bench_results is a list of (solved, time_s, status) tuples
-            in the same order as bench_paths.
-        bench_paths: benchmark file paths (used as keys into precomputed_features).
-        timeout: solver timeout used during Stage 1 evaluation (seconds).
+        matrix: training measurements in the selected portfolio order.
         random_seed: used for SVM and tie-breaking.
         precomputed_features: optional dict mapping path str -> feature vector.
             If provided, feature extraction from disk is skipped entirely.
@@ -67,9 +59,8 @@ def train_pwc_selector(
     Returns:
         A trained PairwiseSelector ready for serialization and inference.
     """
-    strategies = [s for s, _ in shortlist]
-    bench_results = {s: r for s, r in shortlist}
-
+    strategies = list(matrix.strategies)
+    bench_paths = matrix.benchmarks
     k = len(strategies)
     if k == 1:
         log.warning("Only 1 strategy in shortlist; selector always returns it")
@@ -108,26 +99,11 @@ def train_pwc_selector(
     X_scaled = scaler.fit_transform(X)
     log.info(f"Features extracted for {len(valid_indices)}/{len(bench_paths)} benchmarks")
 
-    par2 = np.zeros((len(valid_indices), k), dtype=float)
-    for si, strat in enumerate(strategies):
-        results = bench_results[strat]
-        for row, bi in enumerate(valid_indices):
-            solved, time_s, _ = results[bi]
-            par2[row, si] = penalized_time(solved, time_s, timeout, 2)
-
+    par2 = matrix.penalized_times(2)[:, valid_indices].T
     fallback_idx = int(np.argmin(par2.mean(axis=0)))
     log.info(f"SBS fallback: strategy {fallback_idx} ({str(strategies[fallback_idx])[:60]}...)")
 
-    w_n = 10 if weight_type == "par10" else 2
-    if w_n != 2:
-        w_matrix = np.zeros_like(par2)
-        for si, strat in enumerate(strategies):
-            results = bench_results[strat]
-            for row, bi in enumerate(valid_indices):
-                solved, time_s, _ = results[bi]
-                w_matrix[row, si] = penalized_time(solved, time_s, timeout, w_n)
-    else:
-        w_matrix = par2
+    w_matrix = matrix.penalized_times(10)[:, valid_indices].T if weight_type == "par10" else par2
 
     model_matrix = np.empty((k, k), dtype=object)
     for i in range(k):

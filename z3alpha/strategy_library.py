@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 
+from z3alpha.performance import PerformanceMatrix
 from z3alpha.strategy import LinearStrategy
 from z3alpha.measurement_cache import file_digest
 from z3alpha.utils import create_benchmark_list
@@ -39,6 +40,9 @@ class StrategyLibrary:
                         or solved != (status in ("sat", "unsat"))
                         or type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds < 0):
                     raise ValueError(f"Invalid measurement for {strategy}")
+
+    def performance_matrix(self) -> PerformanceMatrix:
+        return PerformanceMatrix.from_results(self.results, self.benchmarks, self.timeout)
 
     def save(self, path: Path, train_dir: str):
         header = dict(version=2, logic=self.logic, timeout=self.timeout,
