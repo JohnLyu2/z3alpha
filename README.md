@@ -74,7 +74,7 @@ See the [synthesis guide](docs/synthesis.md) to adjust the search budget and par
 - [Strategy synthesis](docs/synthesis.md) — Learn how to synthesize effective Z3 strategies for your own benchmarks.
 - [Evaluating synthesized strategies](docs/evaluation.md) — Measure how your synthesized strategies perform against default Z3.
 - [Tactic and parameter configuration](docs/tactics.md) — Customize the search space for your SMT logic.
-- [Reproducing the IJCAI-24 and Acta Informatica experiments](artifacts/ijcai24/README.md) — Rerun the papers’ experiments with the current version of Z3-alpha.
+- [Reproducing paper experiments](artifacts/ijcai24/README.md) — Rerun the IJCAI-24 and Acta Informatica experiments.
 
 ## SMT-COMP Results
 
