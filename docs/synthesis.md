@@ -118,7 +118,8 @@ Z3-alpha also keeps a copy in the run directory.
 
 ### Output directory
 
-Each full synthesis run prints the path to its timestamped directory.
+Each full synthesis run prints the path to its run directory.
+Directory names use UTC, for example `2026-12-31_10-30-00`.
 
 ```text
 experiments/synthesis/<timestamp>/

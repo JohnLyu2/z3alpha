@@ -2,6 +2,7 @@
 
 from dataclasses import asdict
 from datetime import datetime, timezone
+from itertools import count
 import json
 from pathlib import Path
 
@@ -12,10 +13,15 @@ STRATEGY = "strategy.txt"
 
 
 def create_run_dir(parent: Path) -> Path:
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
-    folder = parent / stamp
-    folder.mkdir(parents=True)
-    return folder
+    """Create a UTC run directory, numbering additional runs in the same second."""
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d_%H-%M-%S")
+    for index in count():
+        folder = parent / (stamp if index == 0 else f"{stamp}_{index:03d}")
+        try:
+            folder.mkdir(parents=True)
+        except FileExistsError:
+            continue
+        return folder
 
 
 def write_json(path: Path, data: dict) -> None:
