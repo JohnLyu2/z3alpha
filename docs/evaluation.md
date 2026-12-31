@@ -1,42 +1,57 @@
-# Evaluating solvers and strategies
+# Evaluating Synthesized Strategies
 
-After [installation](../README.md#installation), run the following command
-from the repository root to evaluate default Z3 on the bundled benchmarks.
+Compare a [synthesized strategy](synthesis.md) against default Z3 on a
+separate test set to see how well it performs on new problems.
 
-```bash
-python scripts/eval_solvers.py examples/quickstart/evaluation.json
-```
+## 1. Running evaluation
 
-To evaluate a synthesized strategy, copy the [example recipe](../examples/quickstart/evaluation.json)
-and replace its `solvers` object with the following, using the file saved by
-[synthesis](synthesis.md) with `--output strategy.txt`.
+If you saved your strategy to `strategy.txt`, create `evaluation.json` in the
+repository root with the following configuration.
 
 ```json
 {
-  "z3": {},
-  "z3alpha": {"strategy_file": "strategy.txt"}
+  "solvers": {
+    "z3": {},
+    "z3alpha": {"strategy_file": "strategy.txt"}
+  },
+  "eval_dir": "benchmarks/test",
+  "timeout": 10,
+  "res_dir": "experiments/evaluation"
 }
 ```
 
-The bundled instances are for checking the workflow. For a held-out comparison,
-point `eval_dir` to a separate test set.
+Set `eval_dir` to the directory containing your test problems and `timeout`
+to the time limit in seconds for each solver on each problem.
 
-## Recipe fields
+Run the evaluation from the repository root.
 
-Each key in `solvers` names a result row. An empty object runs the Z3 binary
-from `env_config.json`. Set `strategy_file` or inline `strategy` for a Z3
-tactic, `solver` for another executable, and `args` for additional argv tokens.
-A single entry runs one solver. The machine config supplies the worker count
-and expected Z3 version. Override its location with `--env-config`.
+```bash
+python scripts/eval_solvers.py evaluation.json
+```
 
-Set `timeout` in seconds, `res_dir`, and either `eval_dir` (recursive SMT2
-discovery) or `eval_list_file` (one benchmark per line). Relative list entries
-use `benchmark_root` or the working directory. For SMT-COMP lists, set
-`benchmark_root` to the dataset's `non-incremental` directory.
+Both configurations run on the same test problems.
 
-Each execution creates a fresh directory with `config.json` (resolved settings),
-`measurements.csv` (one row per solver and benchmark), and `summary.csv`
-(solved count and mean PAR-2 and PAR-10 in seconds per instance).
+## 2. Understanding the results
 
-For fresh timings, set `Z3ALPHA_RESULT_CACHE=off` before evaluation.
-See the [IJCAI-24 guide](../artifacts/ijcai24/README.md#evaluation) for the paper recipes.
+Each evaluation creates a directory named after its UTC start time.
+
+```text
+experiments/evaluation/2026-12-31_10-30-00/
+├── summary.csv
+├── measurements.csv
+└── config.json
+```
+
+Open **`summary.csv`** to compare overall performance.
+
+| Metric | Description | Better |
+| --- | --- | --- |
+| Solved | Number of problems solved within the timeout | Higher |
+| PAR-2 | Mean runtime, counting each unsolved problem as twice the timeout | Lower |
+| PAR-10 | Mean runtime, counting each unsolved problem as ten times the timeout | Lower |
+
+For example, with a 10-second timeout, an unsolved problem counts as
+20 seconds for PAR-2 and 100 seconds for PAR-10.
+
+For individual problem results, see `measurements.csv`. The `config.json`
+file records the evaluation configuration and machine settings.
