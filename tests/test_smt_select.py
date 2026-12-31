@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 import numpy as np
+from z3alpha.strategy import Tactic, LinearStrategy
 
 from z3alpha.smt_select.features import extract_features
 from z3alpha.smt_select.infer import FEATURE_NAMES, PairwiseSelector, bench_feature_vector
@@ -84,13 +85,13 @@ class TestBenchFeatureVector(unittest.TestCase):
 
 class TestPairwiseSelectorTraining(unittest.TestCase):
     def test_single_strategy_shortlist_always_selected(self) -> None:
-        shortlist = [("strat_a", [(True, 1.0, "sat")])]
+        shortlist = [(LinearStrategy((Tactic("strat_a"),)), [(True, 1.0, "sat")])]
         bench_paths = ["bench1.smt2"]
         precomputed = {"bench1.smt2": np.array([1.0, 2.0])}
         selector = train_pwc_selector(
             shortlist, bench_paths, timeout=10, precomputed_features=precomputed
         )
-        self.assertEqual(selector.select_vec(np.array([5.0, 5.0])), "strat_a")
+        self.assertEqual(selector.select_vec(np.array([5.0, 5.0])), LinearStrategy((Tactic("strat_a"),)))
 
     def test_two_strategies_split_by_feature_value(self) -> None:
         # strat_a solves low-feature benchmarks fast; strat_b solves high-feature ones fast.
@@ -104,15 +105,15 @@ class TestPairwiseSelectorTraining(unittest.TestCase):
             (i >= 10, 1.0, "sat") if i >= 10 else (False, 0.0, "timeout")
             for i in range(20)
         ]
-        shortlist = [("strat_a", results_a), ("strat_b", results_b)]
+        shortlist = [(LinearStrategy((Tactic("strat_a"),)), results_a), (LinearStrategy((Tactic("strat_b"),)), results_b)]
         selector = train_pwc_selector(
             shortlist, bench_paths, timeout=10, precomputed_features=precomputed
         )
-        self.assertEqual(selector.select_vec(np.array([1.0])), "strat_a")
-        self.assertEqual(selector.select_vec(np.array([18.0])), "strat_b")
+        self.assertEqual(selector.select_vec(np.array([1.0])), LinearStrategy((Tactic("strat_a"),)))
+        self.assertEqual(selector.select_vec(np.array([18.0])), LinearStrategy((Tactic("strat_b"),)))
 
     def test_save_and_load_round_trip(self) -> None:
-        shortlist = [("strat_a", [(True, 1.0, "sat")])]
+        shortlist = [(LinearStrategy((Tactic("strat_a"),)), [(True, 1.0, "sat")])]
         bench_paths = ["bench1.smt2"]
         precomputed = {"bench1.smt2": np.array([1.0, 2.0])}
         selector = train_pwc_selector(
@@ -122,7 +123,7 @@ class TestPairwiseSelectorTraining(unittest.TestCase):
             out_path = Path(tmp) / "selector.joblib"
             selector.save(out_path)
             loaded = PairwiseSelector.load(out_path)
-        self.assertEqual(loaded.select_vec(np.array([5.0, 5.0])), "strat_a")
+        self.assertEqual(loaded.select_vec(np.array([5.0, 5.0])), LinearStrategy((Tactic("strat_a"),)))
 
 
 if __name__ == "__main__":

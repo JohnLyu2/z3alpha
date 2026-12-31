@@ -6,9 +6,14 @@ from unittest.mock import patch
 import pytest
 
 from z3alpha.config import PortfolioConfig, parse_experiment_config
+from z3alpha.strategy import LinearStrategy, Tactic
 from z3alpha.strategy_library import StrategyLibrary
 from z3alpha.strategy_portfolio import select_portfolio
 from z3alpha.synthesize import main
+
+def linear(name):
+    return LinearStrategy((Tactic(name),))
+
 
 SOLVED = (True, 4., "sat")
 FAST = (True, .1, "sat")
@@ -17,25 +22,25 @@ MISS = (False, 5., "timeout")
 
 def test_objective_threshold_and_deterministic_ties():
     lib = StrategyLibrary("QF_NIA", 5, ["a", "b", "c"], {
-        "z": [SOLVED, SOLVED, MISS],
-        "a": [FAST, MISS, FAST],
-        "b": [MISS, FAST, MISS],
+        linear("z"): [SOLVED, SOLVED, MISS],
+        linear("a"): [FAST, MISS, FAST],
+        linear("b"): [MISS, FAST, MISS],
     }, {})
     selection = select_portfolio(lib, PortfolioConfig(min_improvement=1))
-    assert selection.strategies == ["z", "a"]
+    assert selection.strategies == [linear("z"), linear("a")]
     assert selection.gains == [2, 1]
-    assert select_portfolio(lib, PortfolioConfig(min_improvement=2)).strategies == ["z"]
-    assert select_portfolio(lib, PortfolioConfig(max_size=1)).strategies == ["z"]
+    assert select_portfolio(lib, PortfolioConfig(min_improvement=2)).strategies == [linear("z")]
+    assert select_portfolio(lib, PortfolioConfig(max_size=1)).strategies == [linear("z")]
     by_time = select_portfolio(lib, PortfolioConfig(objective="par10"))
-    assert by_time.strategies == ["a", "b"]
+    assert by_time.strategies == [linear("a"), linear("b")]
     assert by_time.gains == pytest.approx([99.8 / 3, 49.9 / 3])
 
 
 def test_par10_rewards_speedups_with_no_extra_solves():
     lib = StrategyLibrary("QF_NIA", 5, ["a", "b"], {
-        "first": [FAST, SOLVED], "second": [SOLVED, FAST],
+        linear("first"): [FAST, SOLVED], linear("second"): [SOLVED, FAST],
     }, {})
-    assert select_portfolio(lib, PortfolioConfig()).strategies == ["first"]
+    assert select_portfolio(lib, PortfolioConfig()).strategies == [linear("first")]
     result = select_portfolio(lib, PortfolioConfig(objective="par10"))
     assert result.gains == pytest.approx([47.95, 1.95])
     assert len(select_portfolio(lib, PortfolioConfig(objective="par10", min_improvement=2)).strategies) == 1
@@ -46,7 +51,7 @@ def test_portable_library_validates_order_contents_and_shape(tmp_path):
     folder.mkdir()
     bench = folder / "file.smt2"
     bench.write_text("(check-sat)")
-    lib = StrategyLibrary("QF_BV", 5, [str(bench)], {"z": [MISS], "a": [SOLVED]}, {})
+    lib = StrategyLibrary("QF_BV", 5, [str(bench)], {linear("z"): [MISS], linear("a"): [SOLVED]}, {})
     path = tmp_path / "library.jsonl"
     lib.save(path, str(folder))
     dest = tmp_path / "copy"
@@ -123,8 +128,8 @@ def test_cli_replay_all_modes_without_discovery_or_solver(tmp_path, monkeypatch)
             branch = invoke("branch", *replay)
     assert (ml / "selector.pkl").is_file()
     assert (branch / "synthesized_strategy.txt").read_text()
-    assert (single / "synthesized_strategy.txt").read_text() == json.loads(
-        (selected / "portfolio.json").read_text())["strategies"][0]
+    assert (single / "synthesized_strategy.txt").read_text() == str(LinearStrategy.from_json(
+        json.loads((selected / "portfolio.json").read_text())["strategies"][0]))
     for folder in (single, ml, branch):
         assert (folder / "portfolio.json").read_bytes() == (selected / "portfolio.json").read_bytes()
         assert not (folder / "linear_strategy_mcts.log").exists()

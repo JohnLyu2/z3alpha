@@ -51,11 +51,11 @@ class LinearStrategyGame:
 
     # every entry in the resLst is (solved, time, res)
     def get_s1_res_list(self, database):
-        strat_str = str(self)
-        if strat_str in database:  # does not account for nondeterministism now
-            return database[strat_str]
-        res_list = self.simulator.evaluate(strat_str)
-        database[strat_str] = res_list
+        strategy = self.strat_ast.strategy()
+        if strategy in database:  # does not account for nondeterministism now
+            return database[strategy]
+        res_list = self.simulator.evaluate(strategy)
+        database[strategy] = res_list
         return res_list
 
     # return a total reward of [0,1] according to the reward type

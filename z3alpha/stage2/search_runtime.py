@@ -12,10 +12,11 @@ from z3 import Goal, Probe, parse_smt2_file
 from z3alpha.mcts import BaseMCTSRun, MctsConfig
 from z3alpha.stage2.strategy_tree import (
     PERCENTILES,
+    Prefix,
     BranchedStrategyTree,
     Stage2Context,
 )
-from z3alpha.stage2.utils import encode_linear_strategies
+from z3alpha.strategy import Tactic, LinearStrategy
 from z3alpha.config.synthesis import Stage2Config
 from z3alpha.strategy_portfolio import Portfolio
 from z3alpha.utils import calculate_percentile, reward_dispatcher
@@ -69,23 +70,10 @@ def create_probe_stats(bench_lst):
 
 
 def build_stage2_context(portfolio: Portfolio):
-    results = portfolio.shortlist
-    bench_list = portfolio.library.benchmarks
-    result_by_strategy = {strat: res_lst for strat, res_lst in results}
-    selected_strategies = list(result_by_strategy.keys())
-    action_lists, solver_actions, preprocess_actions, strategy_to_actions = (
-        encode_linear_strategies(selected_strategies)
-    )
-    result_cache = {
-        strategy_to_actions[strategy]: result_by_strategy[strategy]
-        for strategy in strategy_to_actions
-    }
-    probe_stats, probe_records = create_probe_stats(bench_list)
+    probe_stats, probe_records = create_probe_stats(portfolio.library.benchmarks)
     return Stage2Context(
-        seed_action_sequences=action_lists,
-        solver_actions=solver_actions,
-        preprocess_actions=preprocess_actions,
-        result_cache=result_cache,
+        root=Prefix.build(portfolio.strategies),
+        result_cache=dict(portfolio.shortlist),
         probe_stats=probe_stats,
         probe_records=probe_records,
     )
@@ -95,15 +83,15 @@ def build_stage2_context(portfolio: Portfolio):
 
 def solve_with_cache(
     bench_id: int,
-    linear_strategies: list[tuple[list[int], int]],
-    cache_database: dict[tuple[int, ...], list[tuple[bool, float, str]]],
+    linear_strategies: list[tuple[list[Tactic], int]],
+    cache_database: dict[LinearStrategy, list[tuple[bool, float, str]]],
     timeout: int,
 ) -> tuple[bool, float]:
     time_remain = timeout
     solved = False
     time_used = 0
     for strategy, strategy_timeout in linear_strategies:
-        cache_solved, cache_time, _ = cache_database[tuple(strategy)][bench_id]
+        cache_solved, cache_time, _ = cache_database[LinearStrategy(tuple(strategy))][bench_id]
         if strategy_timeout < cache_time:
             time_remain -= strategy_timeout
             time_used += strategy_timeout
@@ -125,7 +113,7 @@ def solve_with_cache(
 def evaluate_stage2_with_cache(
     benchmark_count: int,
     get_linear_strategies_for_bench,
-    cache_database: dict[tuple[int, ...], list[tuple[bool, float, str]]],
+    cache_database: dict[LinearStrategy, list[tuple[bool, float, str]]],
     timeout: int,
 ) -> list[tuple[bool, float]]:
     results = []

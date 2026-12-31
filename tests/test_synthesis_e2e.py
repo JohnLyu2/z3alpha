@@ -80,7 +80,7 @@ def test_linear_synthesis_shortlist_matches_selected_file(tmp_path):
         r["strat"]
         for r in csv.DictReader((tmp_path / "linear_selected_strategies.csv").read_text().splitlines())
     ]
-    assert [s for s, _ in shortlist] == strats_from_file
+    assert [str(s) for s, _ in shortlist] == strats_from_file
 
 
 def test_linear_synthesis_shortlist_results_match_bench_count(tmp_path):

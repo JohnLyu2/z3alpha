@@ -1,10 +1,10 @@
 import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import Any
 
 from z3alpha.ast_nodes import ASTNode, StrategyTree, TacticNode
-from z3alpha.stage2.utils import next_actions_from_prefix
+from z3alpha.strategy import LinearStrategy, Tactic
 
 # try-for in SMT-LIB2 uses milliseconds; internal timeouts are in seconds
 TRY_FOR_MS_PER_SEC = 1000
@@ -25,12 +25,30 @@ PROBE_ACTION_TO_METRIC: dict[ProbeAction, str] = {
 }
 
 
+@dataclass
+class Prefix:
+    children: dict[Tactic, "Prefix"] = field(default_factory=dict)
+    strategy: LinearStrategy | None = None
+
+    @classmethod
+    def build(cls, strategies):
+        root = cls()
+        for strategy in strategies:
+            node = root
+            for tactic in strategy.tactics:
+                if node.strategy is not None:
+                    raise ValueError("A terminal strategy cannot be a prefix")
+                node = node.children.setdefault(tactic, cls())
+            if node.children:
+                raise ValueError("A terminal strategy cannot be a prefix")
+            node.strategy = strategy
+        return root
+
+
 @dataclass(frozen=True)
 class Stage2Context:
-    seed_action_sequences: list[list[int]]
-    solver_actions: dict[int, tuple]
-    preprocess_actions: dict[int, tuple]
-    result_cache: dict[tuple[int, ...], list[tuple[bool, float, str]]]
+    root: Prefix
+    result_cache: dict[LinearStrategy, list[tuple[bool, float, str]]]
     probe_stats: dict[str, dict[str, int]]
     probe_records: list[dict[str, int]]
 
@@ -38,7 +56,7 @@ class Stage2Context:
 @dataclass(frozen=True)
 class Stage2Action:
     kind: str
-    value: int | str | None = None
+    value: Tactic | str | None = None
 
     def __str__(self) -> str:
         if self.kind == "if_rule":
@@ -144,13 +162,11 @@ class ProbeNode(ASTNode):
 
 
 class Stage2StrategyNode(ASTNode):
-    def __init__(self, timeout, stage2_context: Stage2Context, if_depth):
+    def __init__(self, timeout, stage2_context: Stage2Context, if_depth, prefix=None):
         super().__init__()
         self.timeout = timeout
         self.stage2_context = stage2_context
-        self.solver_action_dict = stage2_context.solver_actions
-        self.preprocess_action_dict = stage2_context.preprocess_actions
-        self.s1strat_lst = stage2_context.seed_action_sequences
+        self.prefix = prefix if prefix is not None else stage2_context.root
         self.if_depth = if_depth
 
     def __str__(self):
@@ -159,21 +175,11 @@ class Stage2StrategyNode(ASTNode):
     def is_terminal(self):
         return False
 
-    def get_cur_act_path(self):
-        reverse_path = []
-        cur_node = self.parent
-        while cur_node:
-            if cur_node.is_tactic():
-                reverse_path.append(cur_node.action_id)
-            cur_node = cur_node.parent
-        return list(reversed(reverse_path))
-
     def legal_timeout_actions(self) -> list[str]:
         return [c for c in TIMEOUTS if int(c[1:]) <= self.timeout]
 
     def legal_actions(self, rollout: bool = False) -> list[Action]:
-        cur_path = self.get_cur_act_path()
-        tac_actions = next_actions_from_prefix(cur_path, self.s1strat_lst)
+        tac_actions = self.prefix.children
         legal_actions: list[Stage2Action] = [
             Stage2Action("tactic", tac_action) for tac_action in tac_actions
         ]
@@ -186,24 +192,21 @@ class Stage2StrategyNode(ASTNode):
             legal_actions.append(Stage2Action("if_rule"))
         return legal_actions
 
-    def apply_solver_rule(self, action: int) -> None:
-        tactic, tac_params = self.solver_action_dict[action]
-        tac_node = TacticNode(tactic, tac_params, action)
-        self.parent.replace_child(tac_node, self.pos)
-
-    def apply_then_rule(self, action: int) -> None:
-        tactic, tac_params = self.preprocess_action_dict[action]
-        tac_node = TacticNode(tactic, tac_params, action)
-        self.parent.replace_child(tac_node, self.pos)
-        s2strat = Stage2StrategyNode(self.timeout, self.stage2_context, MAX_IF_DEPTH)
-        tac_node.add_children([s2strat])
+    def apply_tactic(self, tactic: Tactic) -> None:
+        prefix = self.prefix.children[tactic]
+        node = TacticNode(tactic)
+        self.parent.replace_child(node, self.pos)
+        if prefix.children:
+            node.add_children([Stage2StrategyNode(
+                self.timeout, self.stage2_context, MAX_IF_DEPTH, prefix
+            )])
 
     def apply_timeout_rule(self, action: str) -> None:
         timeout_value = int(action[1:])
         branching_node = OrElseNode(timeout_value)
-        tryout_strat = Stage2StrategyNode(timeout_value, self.stage2_context, MAX_IF_DEPTH)
+        tryout_strat = Stage2StrategyNode(timeout_value, self.stage2_context, MAX_IF_DEPTH, self.prefix)
         default_strat = Stage2StrategyNode(
-            self.timeout - timeout_value, self.stage2_context, MAX_IF_DEPTH
+            self.timeout - timeout_value, self.stage2_context, MAX_IF_DEPTH, self.prefix
         )
         self.parent.replace_child(branching_node, self.pos)
         branching_node.add_children([tryout_strat, default_strat])
@@ -220,10 +223,8 @@ class Stage2StrategyNode(ASTNode):
             self.apply_if_rule()
         elif action.kind == "timeout":
             self.apply_timeout_rule(str(action.value))
-        elif action.kind == "tactic" and action.value in self.solver_action_dict:
-            self.apply_solver_rule(int(action.value))
-        elif action.kind == "tactic" and action.value in self.preprocess_action_dict:
-            self.apply_then_rule(int(action.value))
+        elif action.kind == "tactic":
+            self.apply_tactic(action.value)
         else:
             raise Exception("unexpected action")
 

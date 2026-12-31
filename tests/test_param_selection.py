@@ -198,28 +198,32 @@ def test_params_for_omits_default_value(tmp_path):
     """When the MAB selects the default value, that param is absent from the result."""
     run = _make_linear_run(tmp_path, _SINGLE_PARAM_CONFIG)
     with patch.object(run._param_selector, "select", return_value={"random_seed": 0}):
-        assert run.params_for("smt") is None
+        run.env.step("smt")
+        assert str(run.env) == "smt"
 
 
-def test_params_for_returns_none_when_all_selected_are_defaults(tmp_path):
-    """When every selected param matches its default, params_for returns None (no using-params)."""
+def test_all_selected_defaults_are_omitted(tmp_path):
+    """When every selected param matches its default, the strategy uses a bare tactic (no using-params)."""
     run = _make_linear_run(tmp_path, _TWO_PARAM_CONFIG)
     with patch.object(run._param_selector, "select", return_value={"random_seed": 0, "factor": "true"}):
-        assert run.params_for("smt") is None
+        run.env.step("smt")
+        assert str(run.env) == "smt"
 
 
 def test_params_for_keeps_non_default_value(tmp_path):
     """A param value that differs from its default is included in the result."""
     run = _make_linear_run(tmp_path, _SINGLE_PARAM_CONFIG)
     with patch.object(run._param_selector, "select", return_value={"random_seed": 100}):
-        assert run.params_for("smt") == {"random_seed": 100}
+        run.env.step("smt")
+        assert str(run.env) == "(using-params smt :random_seed 100)"
 
 
 def test_params_for_partial_default_omission(tmp_path):
     """Only non-default params survive; default ones are stripped."""
     run = _make_linear_run(tmp_path, _TWO_PARAM_CONFIG)
     with patch.object(run._param_selector, "select", return_value={"random_seed": 100, "factor": "true"}):
-        assert run.params_for("smt") == {"random_seed": 100}
+        run.env.step("smt")
+        assert str(run.env) == "(using-params smt :random_seed 100)"
 
 
 # ---------------------------------------------------------------------------
@@ -259,7 +263,7 @@ def test_param_selector_produces_using_params_in_strategy(tmp_path):
 
     assert run.get_best_strat() is not None, "No strategy produced"
     # UCB1 explores all arms; non-default seeds (100, 200) must appear in the database
-    strats_with_params = [s for s in run.res_database if ":random_seed" in s]
+    strats_with_params = [str(s) for s in run.res_database if ":random_seed" in str(s)]
     assert strats_with_params, "Expected at least one strategy with non-default random_seed"
     for s in strats_with_params:
         m = re.search(r":random_seed\s+(\d+)", s)

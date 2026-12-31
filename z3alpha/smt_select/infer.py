@@ -6,6 +6,8 @@ Training lives in :mod:`z3alpha.smt_select.train`.
 
 from __future__ import annotations
 
+from z3alpha.strategy import LinearStrategy
+
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -78,14 +80,14 @@ def bench_feature_vector(path: str | Path) -> Optional[np.ndarray]:
 class PairwiseSelector:
     """Trained pairwise comparison strategy selector."""
 
-    strategies: list[str]
+    strategies: list[LinearStrategy]
     model_matrix: np.ndarray
     scaler: StandardScaler
     fallback_idx: int
     par2_scores: Optional[np.ndarray] = None
 
-    def select(self, path: str | Path) -> str:
-        """Return the strategy string predicted to work best on this benchmark."""
+    def select(self, path: str | Path) -> LinearStrategy:
+        """Return the strategy predicted to work best on this benchmark."""
         if len(self.strategies) == 1:
             return self.strategies[0]
 
@@ -96,7 +98,7 @@ class PairwiseSelector:
 
         return self.select_vec(raw)
 
-    def _rank_vec(self, raw: np.ndarray) -> list[str]:
+    def _rank_vec(self, raw: np.ndarray) -> list[LinearStrategy]:
         """Return strategies ranked by vote count (desc), PAR-2 as tie-breaker."""
         x = self.scaler.transform(raw.reshape(1, -1))
         k = len(self.strategies)
@@ -114,19 +116,19 @@ class PairwiseSelector:
             order = sorted(range(k), key=lambda i: -votes[i])
         return [self.strategies[i] for i in order]
 
-    def select_vec(self, raw: np.ndarray) -> str:
+    def select_vec(self, raw: np.ndarray) -> LinearStrategy:
         """Return the top-ranked strategy given a precomputed feature vector."""
         if len(self.strategies) == 1:
             return self.strategies[0]
         return self._rank_vec(raw)[0]
 
-    def rank_all_vec(self, raw: np.ndarray) -> list[str]:
+    def rank_all_vec(self, raw: np.ndarray) -> list[LinearStrategy]:
         """Return all strategies in ranked order given a precomputed feature vector."""
         if len(self.strategies) == 1:
             return list(self.strategies)
         return self._rank_vec(raw)
 
-    def rank_all(self, path: str | Path) -> list[str]:
+    def rank_all(self, path: str | Path) -> list[LinearStrategy]:
         """Return all strategies in ranked order for a benchmark file."""
         raw = bench_feature_vector(path)
         if raw is None:

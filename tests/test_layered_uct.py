@@ -19,13 +19,13 @@ def test_uct_zero_seed_and_traversal_only_tuning(tmp_path):
         search.num_sim = 0
         with patch.object(search.rng, "choice", return_value="smt"):
             search._one_simulation()
-        assert list(search.res_database) == ["smt"]
+        assert list(map(str, search.res_database)) == ["smt"]
         assert search.root.value_est > 0
         assert all(c.value_est == c.visit_count == 0 for c in search.root.children.values())
         assert not search._param_selector._mabs
         search.root.children["smt"].prior = 0
         search._one_simulation()
-        assert "(using-params smt :random_seed 42)" in search.res_database
+        assert "(using-params smt :random_seed 42)" in map(str, search.res_database)
         with patch.object(search, "_trace_log_selection_candidates") as trace:
             search._one_simulation()
         rows = trace.call_args.args[1]
@@ -56,5 +56,5 @@ def test_puct_retains_rollout_parameter_selection_and_value_seeding(tmp_path):
                                         logic_config=menu)
         search.num_sim = 0
         search._one_simulation()
-    assert list(search.res_database) == ["(using-params smt :random_seed 42)"]
+    assert list(map(str, search.res_database)) == ["(using-params smt :random_seed 42)"]
     assert search.root.children["smt"].value_est == search.root.value_est > 0

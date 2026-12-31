@@ -7,6 +7,7 @@ import logging
 from dataclasses import replace
 from typing import Any
 
+from z3alpha.strategy import LinearStrategy
 from z3alpha.environment import LinearStrategyGame
 from z3alpha.mcts.llm_prior import LLMPriorScorer
 from z3alpha.mcts.param_selection import MabParamSelector, ParamSelector, ParamSelectionConfig, UctParamSelector
@@ -44,7 +45,7 @@ class LinearStrategySearchRun(BaseMCTSRun):
 
     def _init_stage_state(self) -> None:
         self.res_database: dict = {}
-        self._strat_first_sim: dict[str, int] = {}
+        self._strat_first_sim: dict[LinearStrategy, int] = {}
         self._summary_csv_path = self.log_folder / "linear_strategy_summary.csv"
         self._per_bench_csv_path = self.log_folder / "linear_strategy_per_benchmark.csv"
         self._written_strats: set = set()
@@ -92,8 +93,7 @@ class LinearStrategySearchRun(BaseMCTSRun):
             grid,
             sim_id=self.num_sim,
         )
-        non_default = {p: v for p, v in selected.items() if v != grid[p]["default"]}
-        return non_default if non_default else None
+        return selected
 
     def _backup_params(self, value: float) -> None:
         if self._param_selector is not None:
@@ -140,7 +140,7 @@ class LinearStrategySearchRun(BaseMCTSRun):
             writer.writerow(
                 ["id", "strategy", "n_solved", "par2_avg", "par10_avg"]
             )
-            for strat in sorted(self.res_database.keys(), key=lambda s: (self._strat_first_sim[s], s)):
+            for strat in sorted(self.res_database.keys(), key=lambda s: (self._strat_first_sim[s], str(s))):
                 res = self.res_database[strat]
                 ns = solved_num(res)
                 par2_avg = mean_par_n(res, 2, self.timeout)
@@ -156,7 +156,7 @@ class LinearStrategySearchRun(BaseMCTSRun):
             return
         with open(self._per_bench_csv_path, "a", newline="") as f:
             writer = csv.writer(f)
-            for strat in sorted(new_strats, key=lambda s: (self._strat_first_sim[s], s)):
+            for strat in sorted(new_strats, key=lambda s: (self._strat_first_sim[s], str(s))):
                 row_list = self.res_database[strat]
                 for bench, row in zip(self.training_list, row_list):
                     solved_b, time_s, status = row[0], row[1], row[2]

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from math import fsum
 
 from z3alpha.config.synthesis import PortfolioConfig
+from z3alpha.strategy import LinearStrategy
 from z3alpha.strategy_library import StrategyLibrary
 from z3alpha.utils import penalized_time
 
@@ -11,7 +12,7 @@ from z3alpha.utils import penalized_time
 @dataclass(frozen=True)
 class Portfolio:
     library: StrategyLibrary
-    strategies: list[str]
+    strategies: list[LinearStrategy]
     gains: list[float]
 
     @property

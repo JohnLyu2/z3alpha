@@ -148,11 +148,11 @@ def test_llm_prior_scorer_writes_qa_log(monkeypatch, tmp_path):
 
 
 class FixedPriorLinearRun(LinearStrategySearchRun):
-    """Deterministic priors for two tactic ids (solver ids 10 and 11)."""
+    """Deterministic priors for two solver tactics."""
 
     def _priors_for(self, actions):
-        if set(actions) == {10, 11}:
-            return {10: 0.75, 11: 0.25}
+        if set(actions) == {"smt", "sat"}:
+            return {"smt": 0.75, "sat": 0.25}
         return {a: 1.0 for a in actions}
 
 
@@ -164,7 +164,7 @@ def test_expand_sets_child_priors_e2e(tmp_path, monkeypatch):
     log_folder = tmp_path / "run"
     log_folder.mkdir()
 
-    logic_config = {"solver_tactics": [10, 11], "preprocess_tactics": []}
+    logic_config = {"solver_tactics": ["smt", "sat"], "preprocess_tactics": []}
     mcts = MctsConfig(
         sim_num=1,
         timeout=1,
@@ -187,7 +187,7 @@ def test_expand_sets_child_priors_e2e(tmp_path, monkeypatch):
         )
         run.start()
 
-    assert 10 in run.root.children
-    assert 11 in run.root.children
-    assert run.root.children[10].prior == pytest.approx(0.75)
-    assert run.root.children[11].prior == pytest.approx(0.25)
+    assert "smt" in run.root.children
+    assert "sat" in run.root.children
+    assert run.root.children["smt"].prior == pytest.approx(0.75)
+    assert run.root.children["sat"].prior == pytest.approx(0.25)

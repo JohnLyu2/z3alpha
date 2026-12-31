@@ -34,7 +34,7 @@ def measurement_key_prefix(executable, args, timeout, workers, strategy):
     binary = shutil.which(executable)
     if binary is None:
         raise FileNotFoundError(f"Solver executable not found: {executable}")
-    settings = [socket.gethostname(), os.path.abspath(binary), file_digest(binary), args, float(timeout), workers, strategy]
+    settings = [socket.gethostname(), os.path.abspath(binary), file_digest(binary), args, float(timeout), workers, None if strategy is None else str(strategy)]
     return hashlib.sha256(json.dumps(settings).encode()).hexdigest()
 
 

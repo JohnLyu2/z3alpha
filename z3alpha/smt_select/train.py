@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Optional
 
 import numpy as np
+from z3alpha.strategy import LinearStrategy
 from sklearn.dummy import DummyClassifier
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
@@ -40,7 +41,7 @@ __all__ = [
 
 
 def train_pwc_selector(
-    shortlist: list[tuple[str, list[tuple[bool, float, str]]]],
+    shortlist: list[tuple[LinearStrategy, list[tuple[bool, float, str]]]],
     bench_paths: list[str | Path],
     timeout: float,
     random_seed: int = 42,
@@ -54,7 +55,7 @@ def train_pwc_selector(
     """Train a PWC selector from Stage 1 results.
 
     Args:
-        shortlist: list of (strategy_str, per_bench_results) pairs from Stage 1,
+        shortlist: list of (strategy, per_bench_results) pairs from Stage 1,
             where per_bench_results is a list of (solved, time_s, status) tuples
             in the same order as bench_paths.
         bench_paths: benchmark file paths (used as keys into precomputed_features).
@@ -115,7 +116,7 @@ def train_pwc_selector(
             par2[row, si] = penalized_time(solved, time_s, timeout, 2)
 
     fallback_idx = int(np.argmin(par2.mean(axis=0)))
-    log.info(f"SBS fallback: strategy {fallback_idx} ({strategies[fallback_idx][:60]}...)")
+    log.info(f"SBS fallback: strategy {fallback_idx} ({str(strategies[fallback_idx])[:60]}...)")
 
     w_n = 10 if weight_type == "par10" else 2
     if w_n != 2:

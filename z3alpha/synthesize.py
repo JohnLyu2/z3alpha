@@ -32,7 +32,7 @@ def prepare_portfolio(library: StrategyLibrary, config: PortfolioConfig, folder:
         writer.writerow(["strat"])
         writer.writerows((s,) for s in portfolio.strategies)
     summary = dict(library_sha256=file_digest(source), config=asdict(config),
-                   strategies=portfolio.strategies, gains=portfolio.gains)
+                   strategies=[s.to_json() for s in portfolio.strategies], gains=portfolio.gains)
     (folder / "portfolio.json").write_text(json.dumps(summary, indent=2) + "\n")
     return portfolio
 
@@ -53,7 +53,7 @@ def fit_strategy(portfolio: Portfolio, config: Stage2Config, folder: Path, *, va
         selector.save(folder / "selector.pkl")
         return selector
     strategy = portfolio.strategies[0]
-    (folder / "synthesized_strategy.txt").write_text(strategy)
+    (folder / "synthesized_strategy.txt").write_text(str(strategy))
     return strategy
 
 

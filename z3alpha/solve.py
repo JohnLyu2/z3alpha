@@ -22,11 +22,12 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+from z3alpha.strategy import LinearStrategy
 from z3alpha.evaluator import SolverRunner
 from z3alpha.smt_select import PairwiseSelector
 
 
-def select_strategy(selector_path: str | Path, benchmark_path: str | Path) -> str:
+def select_strategy(selector_path: str | Path, benchmark_path: str | Path) -> LinearStrategy:
     """Load a trained selector and return the predicted strategy for a benchmark."""
     selector = PairwiseSelector.load(selector_path)
     return selector.select(benchmark_path)
@@ -35,7 +36,7 @@ def select_strategy(selector_path: str | Path, benchmark_path: str | Path) -> st
 def run_z3(
     z3_path: str,
     benchmark_path: str | Path,
-    strategy: str,
+    strategy: LinearStrategy,
     timeout: Optional[float] = None,
 ) -> tuple[str, float]:
     """Run Z3 with the given strategy on a benchmark.

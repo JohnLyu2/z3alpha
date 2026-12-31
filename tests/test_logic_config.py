@@ -113,7 +113,7 @@ class TestLogicConfigStrategyTreeEndToEnd:
             return None
         return {name: spec["default"] for name, spec in grid.items()}
 
-    def test_strategy_string_includes_params_from_config(self) -> None:
+    def test_strategy_omits_declared_defaults(self) -> None:
         cfg = load_logic_config("QF_NIA")
         tree = LinearStrategyTree("QF_NIA", timeout=10, logic_config=cfg)
 
@@ -124,7 +124,7 @@ class TestLogicConfigStrategyTreeEndToEnd:
         strat_str = str(tree)
         assert "simplify" in strat_str
         assert "smt" in strat_str
-        assert ":random_seed 0" in strat_str  # the config's declared z3 default
+        assert strat_str == "(then simplify smt)"
 
     @pytest.mark.skipif(_Z3_PATH is None, reason="z3 binary not found on PATH")
     def test_synthesized_strategy_solves_real_benchmark(self) -> None:
@@ -179,4 +179,4 @@ def test_search_runs_z3_tactic_added_only_in_json(tmp_path):
     )
     run.start()
     assert list(run.root.children) == ["qffd"]
-    assert run.res_database["qffd"][0][2] == "sat"
+    assert {str(k): v for k,v in run.res_database.items()}["qffd"][0][2] == "sat"
