@@ -1,53 +1,73 @@
 # Z3-alpha
 
-**Z3-alpha** synthesizes Z3 strategies for a collection of SMT instances.
-See the [IJCAI 2024 paper](https://arxiv.org/abs/2401.17159) and
-[extended journal paper](https://doi.org/10.1007/s00236-025-00495-x) for the algorithms.
+**Z3-alpha automatically synthesizes effective Z3 strategies tailored to your SMT problems.**
 
-Z3-alpha has won multiple divisions at SMT-COMP in 2024, 2025, and 2026, including nonlinear integer and real arithmetic. See our [SMT-COMP results](#smt-comp-results) for highlights and official rankings.
+Give Z3-alpha a collection of representative SMT-LIB problems. It tries different
+combinations of Z3 tactics and parameter settings to find a strategy that can
+solve more problems or solve them faster. You can use the resulting strategy
+directly with Z3 on new problems.
 
-## How Z3-alpha works
+Z3-alpha has won multiple divisions at [SMT-COMP](#smt-comp-results) in 2024,
+2025, and 2026, including nonlinear integer and real arithmetic.
 
-1. **Discover linear strategies.** Layered Monte Carlo tree search uses UCT to
-   choose tactics and separate bandits to tune their parameters. Z3 evaluates
-   each completed strategy on the training instances.
-2. **Select a portfolio.** Greedy selection starts with the best single strategy
-   and adds strategies that improve the portfolio on the training set.
-3. **Synthesize a branched strategy.** Stage two searches for conditions and
-   time limits that combine the selected strategies. It scores candidates
-   using benchmark probes and the measurements from stage one.
+For technical details, see our [IJCAI 2024 paper](https://arxiv.org/abs/2401.17159)
+and [extended journal paper](https://doi.org/10.1007/s00236-025-00495-x).
 
 ## Installation
 
+Use Python 3.10 or later. On Linux or macOS, run
+
 ```bash
+git clone https://github.com/JohnLyu2/z3alpha.git
+cd z3alpha
 python -m venv venv
-source venv/bin/activate  # Unix/macOS
+source venv/bin/activate
 python -m pip install "z3-solver==4.16.0.0" -e .
-z3 --version
 ```
-
-The example uses Z3 4.16.0, matching the supplied [machine settings](env_config.json).
-If you use another installation, update the following fields as needed.
-
-- `z3_path` — path to the Z3 binary (default: `z3` on `PATH`)
-- `z3_version` — if set, the binary version is verified at startup
-- `workers` — parallel benchmark evaluations per simulation (default: 4)
-- `machine_name` — informational label for result logs
-
-Omitted fields use their default values.
 
 ## Quick start
 
-Run the [quick start](examples/quickstart/README.md) from the repository root.
+Synthesize a Z3 strategy using the ten included [example problems](examples/quickstart/benchmarks/QF_NIA/).
 
 ```bash
-python -m z3alpha.synthesize examples/quickstart/synthesis.json
+z3alpha-synthesize examples/quickstart/synthesis.json --output strategy.txt
 ```
 
-The example trains on 10 QF_NIA benchmarks with a two-second timeout per
-instance. Open `synthesized_strategy.txt` in the printed output directory
-to see the final strategy. Keep `strategy_library.jsonl` to
-[reuse the training results](docs/synthesis.md#reusing-a-strategy-library).
+Use the synthesized strategy to solve a [new problem](examples/quickstart/problem.smt2).
+
+```bash
+z3 "tactic.default_tactic=$(cat strategy.txt)" examples/quickstart/problem.smt2
+```
+
+Z3 should print `sat`.
+
+## Using Z3-alpha on your own problems
+
+Put representative `.smt2` files in a training directory and copy the
+[example configuration](examples/quickstart/synthesis.json).
+
+```bash
+cp examples/quickstart/synthesis.json my-config.json
+```
+
+Edit these fields in `my-config.json`.
+
+| Field | What to set |
+| --- | --- |
+| `logic` | The SMT-LIB logic of your problems, such as `QF_NIA` |
+| `train_dir` | The directory containing your training problems. Keep test files outside it. |
+| `timeout` | The time limit in seconds for each solver attempt on one problem |
+
+Run Z3-alpha with your configuration.
+
+```bash
+z3alpha-synthesize my-config.json --output my-strategy.txt
+```
+
+In the Z3 command above, replace `strategy.txt` with `my-strategy.txt` and
+the example problem with your own `.smt2` file.
+
+See the [synthesis guide](docs/synthesis.md) to adjust the search budget and parallelism.
 
 ## Documentation
 

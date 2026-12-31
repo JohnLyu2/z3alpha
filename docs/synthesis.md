@@ -5,12 +5,35 @@ Run commands from the repository root after [setup](../README.md#installation).
 
 ```bash
 cfg=examples/quickstart/synthesis.json
-python -m z3alpha.synthesize "$cfg"
+z3alpha-synthesize "$cfg" --output strategy.txt
 ```
 
 To train on your own benchmarks, copy the configuration and change `logic`,
 `train_dir` and `timeout`. Reserve the test instances for
 [evaluation](evaluation.md).
+
+## How Z3-alpha works
+
+1. **Discover linear strategies.** Layered Monte Carlo tree search uses UCT to
+   choose tactics and separate bandits to tune their parameters. Z3 evaluates
+   each completed strategy on the training instances.
+2. **Select a portfolio.** Greedy selection starts with the best single strategy
+   and adds strategies that improve the portfolio on the training set.
+3. **Synthesize a branched strategy.** Stage two searches for conditions and
+   time limits that combine the selected strategies. It scores candidates
+   using benchmark probes and the measurements from stage one.
+
+## Machine settings
+
+The example uses Z3 4.16.0, matching the supplied [machine settings](../env_config.json).
+If you use another installation, update the following fields as needed.
+
+- `z3_path` — path to the Z3 binary (default: `z3` on `PATH`)
+- `z3_version` — if set, the binary version is verified at startup
+- `workers` — parallel benchmark evaluations per simulation (default: 4)
+- `machine_name` — informational label for result logs
+
+Omitted fields use their default values.
 
 ## Training inputs
 
@@ -58,7 +81,7 @@ The ML selector uses the stage-two seed. The following command overrides
 only the stage-one settings.
 
 ```bash
-python -m z3alpha.synthesize "$cfg" --c-uct 0.6 --random-seed 42
+z3alpha-synthesize "$cfg" --c-uct 0.6 --random-seed 42
 ```
 
 During tree traversal, stage one learns parameter values separately for each
@@ -69,6 +92,11 @@ unchanged. See the [tactic configuration guide](tactics.md)
 to change the available actions.
 
 ## Outputs
+
+Use `--output FILE` with `branched-mcts` or `single` to save an extra copy
+of the final strategy. Parent directories are created as needed. A successful
+run replaces any existing file at that path. The option also works with
+`--from-library`. Omit it for `--stop-after` and `ml-selector`.
 
 The default run writes these files to `experiments/synthesis/out-<timestamp>/`.
 
@@ -93,7 +121,7 @@ To stop after discovery, run the following command.
 
 ```bash
 cfg=examples/quickstart/synthesis.json
-python -m z3alpha.synthesize "$cfg" --stop-after discovery
+z3alpha-synthesize "$cfg" --stop-after discovery
 ```
 
 Replace `<timestamp>` with the value in the printed output path.
@@ -104,10 +132,10 @@ The relative paths, file contents, logic and timeout must match.
 
 ```bash
 library="experiments/synthesis/out-<timestamp>/strategy_library.jsonl"
-python -m z3alpha.synthesize "$cfg" --from-library "$library" --stop-after portfolio
-python -m z3alpha.synthesize "$cfg" --from-library "$library" --stage2 single
-python -m z3alpha.synthesize "$cfg" --from-library "$library" --stage2 branched-mcts
-python -m z3alpha.synthesize "$cfg" --from-library "$library" --stage2 ml-selector
+z3alpha-synthesize "$cfg" --from-library "$library" --stop-after portfolio
+z3alpha-synthesize "$cfg" --from-library "$library" --stage2 single
+z3alpha-synthesize "$cfg" --from-library "$library" --stage2 branched-mcts
+z3alpha-synthesize "$cfg" --from-library "$library" --stage2 ml-selector
 ```
 
 Single and branched synthesis write `synthesized_strategy.txt`. ML selection

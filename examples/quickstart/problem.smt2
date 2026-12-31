@@ -1,0 +1,6 @@
+(set-logic QF_NIA)
+(declare-const x Int)
+(declare-const y Int)
+(assert (= (* x y) 12))
+(assert (= (+ x y) 7))
+(check-sat)

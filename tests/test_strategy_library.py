@@ -117,7 +117,9 @@ def test_cli_replay_all_modes_without_discovery_or_solver(tmp_path, monkeypatch)
             patch("z3alpha.evaluation.solver.SolverEvaluator.evaluate", side_effect=AssertionError):
         selected = invoke("portfolio", *replay, "--stop-after", "portfolio")
         assert not (selected / "stage2.json").exists()
-        single = invoke("single", *replay, "--stage2", "single")
+        output = tmp_path / "nested folder" / "strategy.txt"
+        single = invoke("single", *replay, "--stage2", "single", "--output", str(output))
+        assert output.read_bytes() == (single / "synthesized_strategy.txt").read_bytes()
         ml = invoke("ml", *replay, "--stage2", "ml-selector")
         seen = []
         start = Stage2MCTSRun.start
@@ -125,7 +127,9 @@ def test_cli_replay_all_modes_without_discovery_or_solver(tmp_path, monkeypatch)
             seen.append(run.config)
             return start(run)
         with patch.object(Stage2MCTSRun, "start", capture):
-            branch = invoke("branch", *replay)
+            output.write_text("previous strategy")
+            branch = invoke("branch", *replay, "--output", str(output))
+            assert output.read_bytes() == (branch / "synthesized_strategy.txt").read_bytes()
     assert (ml / "selector.pkl").is_file()
     assert (branch / "synthesized_strategy.txt").read_text()
     assert (single / "synthesized_strategy.txt").read_text() == str(LinearStrategy.from_json(
@@ -151,3 +155,19 @@ def test_matrix_preserves_strategy_and_benchmark_alignment():
     assert matrix.penalized_times(10).tolist() == [[50, 4], [.1, 50]]
     with pytest.raises(ValueError):
         matrix.runtimes[0, 0] = 0
+
+
+@pytest.mark.parametrize("options", [
+    ["--stop-after", "discovery"], ["--stop-after", "portfolio"],
+    ["--stage2", "ml-selector"],
+])
+def test_output_requires_strategy(tmp_path, monkeypatch, options):
+    output = tmp_path / "strategy.txt"
+    output.write_text("previous strategy")
+    monkeypatch.setattr("sys.argv", ["synthesize", "examples/quickstart/synthesis.json",
+                                    "--output", str(output), *options])
+    with patch("z3alpha.synthesize.synthesize") as run, pytest.raises(SystemExit) as error:
+        main()
+    assert error.value.code == 2
+    run.assert_not_called()
+    assert output.read_text() == "previous strategy"

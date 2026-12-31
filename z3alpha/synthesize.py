@@ -1,6 +1,8 @@
 from dataclasses import asdict, replace
 import csv
 from pathlib import Path
+from shutil import copyfile
+from tempfile import TemporaryDirectory
 import argparse
 import logging
 import json
@@ -90,6 +92,10 @@ def main():
         dest="random_seed",
         help="Override stage-one random seed (default: z3alpha.config.synthesis.DEFAULT_RANDOM_SEED)",
     )
+    parser.add_argument(
+        "--output", type=Path, metavar="FILE",
+        help="Also save the final Z3 strategy to FILE (branched-mcts or single)",
+    )
     parser.add_argument("--from-library", type=Path, help="Reuse a saved strategy_library.jsonl")
     parser.add_argument("--stop-after", choices=("discovery", "portfolio"))
     parser.add_argument("--stage2", choices=("branched-mcts", "ml-selector", "single"))
@@ -135,6 +141,15 @@ def main():
     experiment = parse_experiment_config(user)
     if args.stage2:
         experiment = replace(experiment, stage2=replace(experiment.stage2, algorithm=args.stage2))
+    if args.output:
+        if args.stop_after or experiment.stage2.algorithm == "ml-selector":
+            parser.error("--output requires a complete branched-mcts or single run")
+        if args.output.is_dir():
+            parser.error("--output must name a file")
+        for source in (Path(args.json_config), args.from_library):
+            if source and args.output.resolve() == source.resolve():
+                parser.error("--output cannot overwrite the configuration or input library")
+        args.output.parent.mkdir(parents=True, exist_ok=True)
     mcts_config = resolve_mcts_config(args, experiment)
     run = SynthesisRun(experiment=experiment, mcts=mcts_config)
 
@@ -150,6 +165,13 @@ def main():
     log_folder.mkdir(parents=True)
     log.info("Output directory: %s", log_folder)
     synthesize(run, log_folder, from_library=args.from_library, stop_after=args.stop_after)
+    if args.output:
+        # Publish only the completed file, even if another process is reading it.
+        with TemporaryDirectory(dir=args.output.parent) as temp:
+            staged = Path(temp) / "strategy.txt"
+            copyfile(log_folder / "synthesized_strategy.txt", staged)
+            staged.replace(args.output)
+        log.info("Saved strategy to %s", args.output)
 
 
 if __name__ == "__main__":

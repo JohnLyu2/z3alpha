@@ -8,13 +8,13 @@ python scripts/eval_solvers.py examples/quickstart/evaluation.json
 ```
 
 To evaluate a synthesized strategy, copy the [example recipe](../examples/quickstart/evaluation.json)
-and replace its `solvers` object with the following, using the output path
-from [synthesis](synthesis.md).
+and replace its `solvers` object with the following, using the file saved by
+[synthesis](synthesis.md) with `--output strategy.txt`.
 
 ```json
 {
   "z3": {},
-  "z3alpha": {"strategy_file": "<output-directory>/synthesized_strategy.txt"}
+  "z3alpha": {"strategy_file": "strategy.txt"}
 }
 ```
 
