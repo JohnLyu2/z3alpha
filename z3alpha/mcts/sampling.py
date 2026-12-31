@@ -6,7 +6,7 @@ from typing import Iterable, TypeVar
 T = TypeVar("T")
 
 
-def random_argmax(scores: Iterable[tuple[T, float]], rng: Random) -> T:
+def random_argmax(scores: Iterable[tuple[T, float]], rng: Random, *, key=repr) -> T:
     """Sample exact maxima uniformly, independently of candidate order."""
     best = float("-inf")
     ties = []
@@ -21,4 +21,4 @@ def random_argmax(scores: Iterable[tuple[T, float]], rng: Random) -> T:
     if len(ties) == 1:
         return ties[0]
     # Actions can be strings, probe enums, or structured stage-two moves.
-    return rng.choice(sorted(ties, key=repr))
+    return rng.choice(sorted(ties, key=key))

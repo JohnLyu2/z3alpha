@@ -39,9 +39,8 @@ def prepare_portfolio(library: StrategyLibrary, config: PortfolioConfig, folder:
 
 def fit_strategy(portfolio: Portfolio, config: Stage2Config, folder: Path, *, value_type="par10"):
     """Fit one of the three consumers of a frozen training portfolio."""
-    library = portfolio.library
     (folder / "stage2.json").write_text(json.dumps(dict(
-        **asdict(config), value_type=value_type, logic=library.logic, timeout=library.timeout,
+        **asdict(config), value_type=value_type, logic=portfolio.logic, timeout=portfolio.matrix.timeout,
     ), indent=2) + "\n")
     if config.algorithm == "branched-mcts":
         return run_branched_synthesis(portfolio, config, folder, value_type)

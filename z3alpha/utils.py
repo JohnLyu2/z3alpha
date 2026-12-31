@@ -37,15 +37,6 @@ def par_n_reward(res_list, n, timeout):
     return 1 - par_n_value / max_par_n
 
 
-def calculate_percentile(values, percentile):
-    assert len(values) > 0
-    # percentile is of the form like "90p"
-    percent = float(percentile[:-1]) / 100
-    sorted_values = sorted(values)
-    index = int(len(sorted_values) * percent)
-    return sorted_values[index]
-
-
 def encode_strat_row(strat, res):
     """Encode one (strat, per-bench-results) pair as a CSV row.
 

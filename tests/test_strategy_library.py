@@ -27,12 +27,12 @@ def test_objective_threshold_and_deterministic_ties():
         linear("b"): [MISS, FAST, MISS],
     }, {})
     selection = select_portfolio(lib, PortfolioConfig(min_improvement=1))
-    assert selection.strategies == [linear("z"), linear("a")]
-    assert selection.gains == [2, 1]
-    assert select_portfolio(lib, PortfolioConfig(min_improvement=2)).strategies == [linear("z")]
-    assert select_portfolio(lib, PortfolioConfig(max_size=1)).strategies == [linear("z")]
+    assert selection.strategies == (linear("z"), linear("a"))
+    assert selection.gains == (2, 1)
+    assert select_portfolio(lib, PortfolioConfig(min_improvement=2)).strategies == (linear("z"),)
+    assert select_portfolio(lib, PortfolioConfig(max_size=1)).strategies == (linear("z"),)
     by_time = select_portfolio(lib, PortfolioConfig(objective="par10"))
-    assert by_time.strategies == [linear("a"), linear("b")]
+    assert by_time.strategies == (linear("a"), linear("b"))
     assert by_time.gains == pytest.approx([99.8 / 3, 49.9 / 3])
 
 
@@ -40,7 +40,7 @@ def test_par10_rewards_speedups_with_no_extra_solves():
     lib = StrategyLibrary("QF_NIA", 5, ["a", "b"], {
         linear("first"): [FAST, SOLVED], linear("second"): [SOLVED, FAST],
     }, {})
-    assert select_portfolio(lib, PortfolioConfig()).strategies == [linear("first")]
+    assert select_portfolio(lib, PortfolioConfig()).strategies == (linear("first"),)
     result = select_portfolio(lib, PortfolioConfig(objective="par10"))
     assert result.gains == pytest.approx([47.95, 1.95])
     assert len(select_portfolio(lib, PortfolioConfig(objective="par10", min_improvement=2)).strategies) == 1

@@ -124,3 +124,21 @@ text, and benchmark path and content digest. Each search still counts every
 distinct strategy it discovers. Set `Z3ALPHA_RESULT_CACHE` to a database path
 to isolate a comparison, or to `off` to collect fresh timings. Use a separate
 database if external solver dependencies or machine conditions change.
+
+## Branched search grammar
+
+The following optional fields in `stage2` control `branched-mcts`.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `max_if_depth` | 3 | Maximum nested probe decisions. Zero disables probes. |
+| `timeouts` | [2, 8, 32, 128, 512] | Positive integer seconds available for an attempt. An empty list disables schedules. |
+| `probes` | ["num-consts", "num-exprs", "size"] | Subset of these Z3 probes to evaluate on the original training goals. |
+| `percentiles` | [90, 70, 50] | Integer percentiles from 1 to 99 for branching thresholds. |
+
+Branched search follows prefixes of the selected linear strategies. The cached
+evaluator scores the whole training set using each strategy's standalone
+measurements. As in the original simulator, a retry charges the shared prefix
+again. Nested fallbacks inherit the enclosing time limit. These estimates can
+differ from executing the combined strategy in Z3. Evaluate the final strategy
+with the solver to measure its actual performance.

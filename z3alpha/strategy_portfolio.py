@@ -11,14 +11,13 @@ from z3alpha.performance import PerformanceMatrix
 
 @dataclass(frozen=True)
 class Portfolio:
-    library: StrategyLibrary
-    strategies: list[LinearStrategy]
-    gains: list[float]
+    logic: str
     matrix: PerformanceMatrix
+    gains: tuple[float, ...]
 
     @property
-    def shortlist(self):
-        return [(s, self.library.results[s]) for s in self.strategies]
+    def strategies(self) -> tuple[LinearStrategy, ...]:
+        return self.matrix.strategies
 
 
 def select_portfolio(library: StrategyLibrary, config: PortfolioConfig) -> Portfolio:
@@ -44,4 +43,4 @@ def select_portfolio(library: StrategyLibrary, config: PortfolioConfig) -> Portf
         gains.append(gain)
     if not strategies:
         raise ValueError("No strategy improved on solving zero training instances")
-    return Portfolio(library, strategies, gains, matrix.subset(strategies))
+    return Portfolio(library.logic, matrix.subset(strategies), tuple(gains))

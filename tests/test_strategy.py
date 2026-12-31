@@ -1,5 +1,6 @@
 import pytest
 
+from z3alpha.config import Stage2Config
 from z3alpha.strategy import LinearStrategy, Tactic
 from z3alpha.stage2.strategy_tree import BranchedStrategyTree, Prefix, Stage2Action, Stage2Context
 
@@ -21,9 +22,9 @@ def test_branches_use_the_selected_prefix_and_custom_terminals():
     a, b = Tactic("qffd"), Tactic("other")
     strategies = [LinearStrategy((prep, t)) for t in (a, b)]
     root = Prefix.build(strategies)
-    context = Stage2Context(root, {}, {}, [])
+    context = Stage2Context(root, Stage2Config(simulations=1), {})
     tree = BranchedStrategyTree("QF_BV", 10, context=context)
-    for action in [Stage2Action("tactic", prep), Stage2Action("timeout", "v2"),
+    for action in [Stage2Action("tactic", prep), Stage2Action("timeout", 2),
                    Stage2Action("tactic", a), Stage2Action("tactic", b)]:
         assert action in tree.legal_actions()
         tree.apply_rule(action, None)

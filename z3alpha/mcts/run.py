@@ -10,7 +10,7 @@ from pathlib import Path
 from random import Random
 from typing import Any, Protocol
 
-from z3alpha.config.logging import attach_file_logger
+from z3alpha.logging_setup import attach_file_logger
 from z3alpha.mcts.llm_prior import LLMPriorConfig
 from z3alpha.mcts.node import MCTSNode
 from z3alpha.mcts.sampling import random_argmax
@@ -177,6 +177,9 @@ class BaseMCTSRun:
                 )
         self.trace_log.debug("\n".join(lines))
 
+    def _action_key(self, action):
+        return str(action)
+
     def _select(self):
         search_path = [self.root]
         node = self.root
@@ -196,7 +199,7 @@ class BaseMCTSRun:
                     (action, child_node, puct, value_score, explore_score, parent_n, p, n_ch)
                 )
 
-            selected = random_argmax(((row[0], row[2]) for row in rows), self.rng)
+            selected = random_argmax(((row[0], row[2]) for row in rows), self.rng, key=self._action_key)
             self._trace_log_selection_candidates(node, rows)
 
             node = node.children[selected]
@@ -221,7 +224,7 @@ class BaseMCTSRun:
 
     def _rollout(self) -> None:
         while not self.env.is_terminal():
-            actions = sorted(self.env.legal_actions(rollout=True), key=str)
+            actions = sorted(self.env.legal_actions(rollout=True), key=self._action_key)
             self.env.step(self.rng.choice(actions))
 
     def _backup(self, search_path, sim_value: float) -> None:
@@ -248,7 +251,7 @@ class BaseMCTSRun:
         if not expanded:
             self.trace_log.info("Terminal Strategy: no rollout")
         else:
-            actions = sorted(self.env.legal_actions(), key=str)
+            actions = sorted(self.env.legal_actions(), key=self._action_key)
             priors = self._priors_for(actions)
             self._expand_node(selected_node, actions, priors)
             self._rollout()

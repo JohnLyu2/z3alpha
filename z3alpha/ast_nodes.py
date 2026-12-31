@@ -39,10 +39,6 @@ class Root(ASTNode):
     def is_terminal(self):
         return True
 
-    def get_ln_strats(self, timeout, probe_record):
-        return self.children[0].get_ln_strats([([], timeout)], probe_record)
-
-
 
 class TacticNode(ASTNode):
     def __init__(self, tactic):
@@ -70,13 +66,6 @@ class TacticNode(ASTNode):
 
     def is_terminal(self):
         return True
-
-    def get_ln_strats(self, precede_strats, probe_record):
-        for strat_tup in precede_strats:
-            strat_tup[0].append(self.tactic)
-        if self.is_leaf():
-            return precede_strats
-        return self.children[0].get_ln_strats(precede_strats, probe_record)
 
 
 class StrategyTree:

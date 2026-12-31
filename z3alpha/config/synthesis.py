@@ -43,8 +43,27 @@ class Stage2Config:
     algorithm: str = "branched-mcts"
     c_uct: float = DEFAULT_C_UCT
     random_seed: int = DEFAULT_RANDOM_SEED
+    max_if_depth: int = 3
+    timeouts: tuple[int, ...] = (2, 8, 32, 128, 512)
+    probes: tuple[str, ...] = ("num-consts", "num-exprs", "size")
+    percentiles: tuple[int, ...] = (90, 70, 50)
 
     def __post_init__(self):
+        if type(self.max_if_depth) is not int or self.max_if_depth < 0:
+            raise ValueError("Expected nonnegative stage2.max_if_depth")
+        for name in ("timeouts", "probes", "percentiles"):
+            values = getattr(self, name)
+            if not isinstance(values, (list, tuple)) or len(set(values)) != len(values):
+                raise ValueError(f"Expected distinct stage2.{name} entries")
+            object.__setattr__(self, name, tuple(values))
+        if any(type(t) is not int or t <= 0 for t in self.timeouts):
+            raise ValueError("Expected positive integer stage2.timeouts")
+        if self.max_if_depth and (not self.probes or not self.percentiles):
+            raise ValueError("Conditional branching requires probes and percentiles")
+        if any(p not in ("num-consts", "num-exprs", "size") for p in self.probes):
+            raise ValueError("Unknown stage2 probe")
+        if any(type(p) is not int or not 0 < p < 100 for p in self.percentiles):
+            raise ValueError("Expected integer stage2.percentiles between 1 and 99")
         if self.algorithm not in ("branched-mcts", "ml-selector", "single"):
             raise ValueError("Unknown stage2.algorithm")
         if self.algorithm == "branched-mcts" and self.simulations is None:
@@ -64,6 +83,7 @@ class ExperimentConfig:
     parent_log_dir: str | None = None
     log_level: str | None = None
     logic_config_dir: str | None = None
+
 
 @dataclass(frozen=True)
 class SynthesisRun:

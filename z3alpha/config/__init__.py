@@ -1,6 +1,6 @@
-"""Public config API: re-export from :mod:`z3alpha.config.synthesis` and :mod:`z3alpha.config.logging`."""
+"""Public config API: re-export from :mod:`z3alpha.config.synthesis` and :mod:`z3alpha.logging_setup`."""
 
-from z3alpha.config.logging import (
+from z3alpha.logging_setup import (
     attach_file_logger,
     setup_logging,
 )
